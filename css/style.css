@@ -454,3 +454,4 @@ body, .game {
 .buildcol .bb .cst.rd { display: block; font-size: 8px; line-height: 1; margin-top: 1px; color: #e8d9b8; }
 .buildcol .bb .cst.rd.raidhot { color: #ffb3a8; }
 @media (max-height: 400px) { .buildcol .bb .picon { width: 21px; height: 21px; } .buildcol { gap: 3px; } }
+.handcol .rc.coin { cursor: pointer; }

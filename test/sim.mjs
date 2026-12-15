@@ -24,7 +24,7 @@ for (const t of ['standard', 'extended']) {
   console.log(t, 'hexes', b.hexes.length, 'vertices', b.vertices.length, 'edges', b.edges.length, 'harbors', b.harbors.length);
 }
 
-const WONLY = process.argv.includes('--wardens');
+const WONLY = process.argv.includes('--wardens'), CONLY = process.argv.includes('--caravans');
 for (let g = 0; g < N; g++) {
   const n = 2 + (g % 5);
   const diffs = ['easy', 'medium', 'hard'];
@@ -32,7 +32,7 @@ for (let g = 0; g < N; g++) {
   const mode = g % 2 ? 'voyages' : 'classic';
   const plist = (mode === 'voyages' ? VOYAGE_PRESETS : PRESETS)[n >= 5 ? 'extended' : 'standard'];
   const usePreset = g % 3 !== 2;
-  const s = createGame({ players, seed: 1000 + g, mode, mapMode: usePreset ? 'preset' : (g % 6 === 2 ? 'wild' : 'balanced'), presetId: usePreset ? plist[g % plist.length].id : null, friendlyBandit: g % 4 === 0, wardens: WONLY || g % 3 === 1 });
+  const s = createGame({ players, seed: 1000 + g, mode, mapMode: usePreset ? 'preset' : (g % 6 === 2 ? 'wild' : 'balanced'), presetId: usePreset ? plist[g % plist.length].id : null, friendlyBandit: g % 4 === 0, wardens: WONLY || g % 3 === 1, caravans: CONLY || g % 4 === 3 });
   let steps = 0, stuck = 0;
   while (s.phase !== 'over' && steps < 20000) {
     steps++;
@@ -46,7 +46,7 @@ for (let g = 0; g < N; g++) {
     const res = apply(s, pid, act);
     if (!res.ok) {
       stuck++;
-      if (s.options.wardens && ['chaseBandit'].includes(act.type) || act.what && ['warden','rally','promote','hall'].includes(act.what)) { stats.wardenErr = (stats.wardenErr || 0) + 1; if (stats.wardenErr < 4) console.log('warden err', JSON.stringify(act), res.error); }
+      if (s.options.wardens && ['chaseBandit'].includes(act.type) || act.what && ['warden','rally','promote','hall','caravan','coinbuy','road'].includes(act.what)) { stats.wardenErr = (stats.wardenErr || 0) + 1; if (stats.wardenErr < 4) console.log('warden err', JSON.stringify(act), res.error); }
       if (stuck > 5) { console.log('stuck', g, s.phase, JSON.stringify(act), res.error); fails++; break; }
       // fallback
       if (s.phase === 'main') apply(s, pid, { type: 'endTurn' });
@@ -62,6 +62,16 @@ for (let g = 0; g < N; g++) {
   wins[s.players[s.winner].difficulty]++;
   stats.ships += Object.keys(s.ships).length; stats.charters += s.players.reduce((a, p) => a + p.charters.length, 0);
   stats.reveals += s.boardVer;
+  if (s.options.caravans) {
+    stats.cGames = (stats.cGames || 0) + 1;
+    stats.camels = (stats.camels || 0) + s.camels.length;
+    stats.river = (stats.river || 0) + s.rivers.length;
+    stats.bridges = (stats.bridges || 0) + s.rivers.filter(e => s.roads[e] !== undefined).length;
+    stats.coinsLeft = (stats.coinsLeft || 0) + s.players.reduce((a, p) => a + p.coins, 0);
+    stats.purse = (stats.purse || 0) + (s.purse !== null ? 1 : 0);
+    stats.cmaster = (stats.cmaster || 0) + (s.caravanMaster !== null ? 1 : 0);
+    stats.cTurns = (stats.cTurns || 0) + s.turn;
+  }
   if (s.options.wardens) {
     stats.wGames = (stats.wGames || 0) + 1;
     stats.wardens = (stats.wardens || 0) + Object.keys(s.wardens).length;

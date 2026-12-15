@@ -102,6 +102,8 @@ export function pieceIcon(k, color = '#c8352b', size = 30) {
     : k === 'ship' ? `<g transform="translate(0 10) scale(.9)">${boat(color)}</g>`
     : k === 'village' ? `<g transform="translate(0 6) scale(1.1)">${house(color)}</g>`
     : k === 'town' ? `<g transform="translate(0 7) scale(.95)">${townShape(color)}</g>`
+    : k === 'camel' ? `<g transform="translate(-2 0) scale(.95)">${camel(color)}</g>`
+    : k === 'coin' ? `<g><circle r="14" fill="#f4c542" stroke="#8a5a10" stroke-width="2.4"/><circle r="10" fill="none" stroke="#c9961f" stroke-width="1.6"/><text y="5" text-anchor="middle" font-size="14" font-weight="900" fill="#8a5a10" font-family="Georgia,serif">c</text></g>`
     : k === 'warden' ? `<g transform="translate(0 1) scale(1.05)">${wardenShape(color, 1, true)}</g>`
     : k === 'hall' ? `<g><path d="M-16 -4 L0 -16 L16 -4 Z" fill="#c9a56a" stroke="#4a2e16" stroke-width="1.8" stroke-linejoin="round"/><rect x="-14" y="-4" width="28" height="3" fill="#e8d3a4" stroke="#4a2e16" stroke-width="1.2"/>${[-10, -3.5, 3.5, 10].map(x => `<rect x="${x - 1.8}" y="-1" width="3.6" height="13" fill="#f3e6c4" stroke="#4a2e16" stroke-width="1"/>`).join('')}<rect x="-16" y="12" width="32" height="4" fill="#c9a56a" stroke="#4a2e16" stroke-width="1.4"/></g>`
     : `<g><rect x="-11" y="-15" width="22" height="30" rx="3" fill="#f3e6c4" stroke="#5a3d1c" stroke-width="2"/><rect x="-7" y="-11" width="14" height="22" rx="2" fill="none" stroke="#b08a4a" stroke-width="1.5"/><circle r="5" fill="#c8352b"/></g>`;
@@ -125,6 +127,16 @@ function townShape(color) {
     <path d="M-18 10 L-18 -2 L-8 -12 L2 -2 L2 10 Z" fill="${color}" stroke="#1a0f06" stroke-width="1.8" stroke-linejoin="round"/>
     <path d="M-16 -2 L-8 -10" stroke="${hl}" stroke-width="2" stroke-linecap="round"/>
     <rect x="-10" y="2" width="4.5" height="8" fill="rgba(0,0,0,.35)"/><rect x="6" y="-6" width="4" height="5" fill="rgba(0,0,0,.35)"/>`;
+}
+// Caravan camel with a saddle blanket in the sender's color.
+export function camel(color) {
+  return `<ellipse cx="0" cy="14" rx="17" ry="4" fill="rgba(0,0,0,.3)"/>
+    <g stroke="#4a2e16" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-10 2 L-11 14 M-5 3 L-5 14 M6 3 L6 14 M10 2 L11 14" stroke-width="3"/>
+    <path d="M-14 -1 Q-14 -9 -8 -10 Q-4 -18 1 -10 Q4 -15 8 -9 Q12 -6 12 0 Q12 5 4 5 L-9 5 Q-14 5 -14 -1 Z" fill="#d6a865"/>
+    <path d="M10 -3 Q15 -6 15 -14 L20 -16 Q23 -14 20 -12 L18 -11 Q18 -3 13 1 Z" fill="#d6a865"/>
+    <path d="M-5 -9 Q-1 -13 3 -9 L4 -2 L-6 -2 Z" fill="${color}"/></g>
+    <circle cx="19" cy="-14.5" r="1" fill="#1a0f06"/>`;
 }
 // Warden: a helmeted guard with a kite shield. Rank = chevrons on the shield; rallied = lit torch and gold rim.
 export function wardenShape(color, rank = 1, active = false) {
@@ -423,6 +435,28 @@ export function renderBoard(view, ui) {
       <g transform="translate(${s.mx.toFixed(1)} ${s.my.toFixed(1)}) rotate(${ang.toFixed(1)})"><path d="M${-len / 2 + 5} -3 H${len / 2 - 5}" stroke="${hl}" stroke-width="2.5" stroke-linecap="round"/></g></g></g>`;
   };
   const shipSvg = (eid, color, cls = '') => { const s = seg(eid); return ship(s.mx, s.my, color, cls); };
+  // Rivers & Caravans: river edges, the oasis, and the caravan line
+  for (const eid of view.rivers || []) {
+    const s0 = seg(eid, -0.04), nx = -(s0.y2 - s0.y1) * 0.12, ny = (s0.x2 - s0.x1) * 0.12;
+    const d = `M${s0.x1.toFixed(1)} ${s0.y1.toFixed(1)} Q${(s0.mx + nx).toFixed(1)} ${(s0.my + ny).toFixed(1)} ${s0.x2.toFixed(1)} ${s0.y2.toFixed(1)}`;
+    out += `<g pointer-events="none"><path d="${d}" fill="none" stroke="#2f6f9a" stroke-width="20" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#5db8e8" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#bfe9ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 14" opacity=".8"/></g>`;
+    if (view.roads[eid] !== undefined) { const s1 = seg(eid, 0.18); out += `<g pointer-events="none"><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#8d8577" stroke-width="24" stroke-linecap="round"/><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#bdb4a2" stroke-width="18" stroke-linecap="round" stroke-dasharray="6 3"/></g>`; }
+  }
+  if (view.oasis !== null && view.oasis !== undefined) {
+    const oh = b.hexes[view.oasis], ox = oh.x * S - 34, oy = oh.y * S + 40;
+    out += `<g pointer-events="none"><ellipse cx="${ox}" cy="${oy}" rx="26" ry="11" fill="#3b9ad0" stroke="#e9d9a6" stroke-width="4"/><ellipse cx="${ox - 6}" cy="${oy - 3}" rx="10" ry="3" fill="#bfe9ff" opacity=".7"/>
+      <g transform="translate(${ox + 22} ${oy - 4})"><path d="M0 0 Q2 -18 -1 -34" stroke="#7a5230" stroke-width="4" fill="none"/>${[-60, -20, 20, 60, 100].map(a => `<path d="M-1 -34 q${(Math.cos(a * Math.PI / 180) * 18).toFixed(1)} ${(-8 + Math.sin(a * Math.PI / 180) * 8).toFixed(1)} ${(Math.cos(a * Math.PI / 180) * 26).toFixed(1)} ${(4 + Math.sin(a * Math.PI / 180) * 12).toFixed(1)}" stroke="#3f8a2e" stroke-width="5" fill="none" stroke-linecap="round"/>`).join('')}</g></g>`;
+  }
+  if (view.camels && view.camels.length) {
+    for (let i = 0; i < view.camels.length; i++) {
+      const eid = view.camels[i], s1 = seg(eid, 0.1);
+      out += `<line x1="${s1.x1}" y1="${s1.y1}" x2="${s1.x2}" y2="${s1.y2}" stroke="#8a5a2f" stroke-width="3" stroke-dasharray="3 5" pointer-events="none"/>`;
+    }
+    for (let i = 0; i < view.camels.length; i++) {
+      const eid = view.camels[i], s1 = seg(eid), by = view.camelBy ? view.camelBy[i] : null;
+      out += `<g class="${fresh.e.has(eid) ? 'pop' : ''}" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})" pointer-events="none">${camel(by !== null && by !== undefined ? colorOf(by) : '#c8352b')}</g>`;
+    }
+  }
   for (const [eid, owner] of Object.entries(view.roads)) out += roadSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '');
   for (const [eid, owner] of Object.entries(view.ships || {})) out += shipSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '');
   if (pend && (pend.kind === 'road' || pend.kind === 'ship')) out += `<g opacity=".72" class="ghost">${pend.kind === 'ship' ? shipSvg(pend.id, ui.myColor) : roadSvg(pend.id, ui.myColor)}</g>`;
@@ -437,6 +471,8 @@ export function renderBoard(view, ui) {
   };
   if (ui.edgeTargets) targetDots(ui.edgeTargets, 'road');
   if (ui.shipTargets) targetDots(ui.shipTargets, 'ship');
+  if (ui.camelTargets) targetDots(ui.camelTargets, 'camel');
+  if (pend && pend.kind === 'camel') { const s1 = seg(pend.id); out += `<g opacity=".75" class="ghost" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})">${camel(ui.myColor)}</g>`; }
   if (ui.sailFrom) for (const eid of ui.sailFrom) { const sg = seg(eid); out += `<circle class="spot" cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="rgba(143,214,255,.25)" stroke="#bfe9ff" stroke-width="4" stroke-dasharray="8 6" pointer-events="none"/><circle data-e="${eid}" data-k="sailfrom" cx="${sg.mx}" cy="${sg.my}" r="34" fill="transparent"/>`; }
   if (ui.sailFromSel != null) { const sg = seg(ui.sailFromSel); out += `<circle cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="none" stroke="#ffe066" stroke-width="5" pointer-events="none"/>`; }
   // buildings, drawn top to bottom so nearer ones overlap

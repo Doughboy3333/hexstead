@@ -3,6 +3,7 @@ import { RES, TERRAIN, PIPS, isLand } from './board.js';
 import {
   COST, sumRes, harborRatios, legalVillages, legalRoads, legalTowns, legalShips, canRoad, canShip, vertexFree,
   stealTargets, banditAllowed, totalVP, visibleVP,
+  edgeCost, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
 } from './engine.js';
 
@@ -11,6 +12,7 @@ const has = (r, c) => RES.every(k => (r[k] || 0) >= (c[k] || 0));
 const missing = (r, c) => { const m = {}; for (const k of RES) { const d = (c[k] || 0) - (r[k] || 0); if (d > 0) m[k] = d; } return m; };
 const rnd = () => Math.random();
 const pick = arr => arr[Math.floor(rnd() * arr.length)];
+const rtCost = (state, rt) => rt.kind === 'road' ? edgeCost(state, rt.edge) : COST[rt.kind];
 const tierOf = (state, pid) => TIER[state.players[pid].difficulty] || 2;
 
 function production(state, pid) {
@@ -377,6 +379,8 @@ function decideTurn(state, pid) {
   if (b) return b;
   const wm = wardenMove(state, pid, tier, memo);
   if (wm) return wm;
+  const cm = caravanMove(state, pid, tier, memo);
+  if (cm) return cm;
 
   const g = goal(state, pid);
   if (g) {
@@ -414,7 +418,7 @@ function decideTurn(state, pid) {
     memo.dump = (memo.dump || 0) + 1;
     if (state.deck.length && has(p.res, costOf(state, pid, 'card'))) return { type: 'build', what: 'card' };
     const rt = routeTowardBest(state, pid, tier);
-    if (rt && has(p.res, COST[rt.kind])) return { type: 'build', what: rt.kind, at: rt.edge };
+    if (rt && has(p.res, rtCost(state, rt))) return { type: 'build', what: rt.kind, at: rt.edge };
     const ratios = harborRatios(state, pid);
     const need = g ? missing(p.res, COST[g]) : {};
     const want = RES.filter(k => state.bank[k] > 0).sort((a, b) => (need[b] || 0) - (need[a] || 0) || p.res[a] - p.res[b])[0];
@@ -422,6 +426,28 @@ function decideTurn(state, pid) {
     if (want && give) return { type: 'bankTrade', give, get: want };
   }
   return { type: 'endTurn' };
+}
+
+// Rivers & Caravans: spend coins on what the goal is missing, send caravans past your own buildings.
+function caravanMove(state, pid, tier, memo) {
+  if (!state.options.caravans) return null;
+  const p = state.players[pid];
+  const g = goal(state, pid);
+  const need = g ? missing(p.res, COST[g]) : {};
+  const want = RES.filter(k => need[k] && state.bank[k] > 0).sort((a, b) => need[b] - need[a])[0];
+  const keep = tier >= 3 && state.purse === pid ? 1 : 0;
+  if (want && p.coins - keep >= COIN_PRICE && state.coinBuys < 2 && sumRes(need) <= 2) return { type: 'build', what: 'coinbuy', at: want };
+  if ((memo.camels || 0) < 1 && has(p.res, COST.caravan) && (p.res.grain - (need.grain === undefined && g ? (COST[g].grain || 0) : 0) >= 1)) {
+    const ts = caravanTargets(state);
+    if (ts.length && (tier >= 2 || rnd() < 0.4) && (sumRes(p.res) >= 6 || tier >= 3)) {
+      const B = state.board;
+      const sc = e => B.edges[e].v.reduce((s, v) => s + (state.buildings[v] ? (state.buildings[v].owner === pid ? 3 : -1) : 0), 0) + rnd();
+      ts.sort((a, b) => sc(b) - sc(a));
+      memo.camels = (memo.camels || 0) + 1;
+      return { type: 'build', what: 'caravan', at: ts[0] };
+    }
+  }
+  return null;
 }
 
 // Wardens & Raiders: chase the bandit, guard against raids, climb halls.
@@ -499,7 +525,7 @@ function tryBuild(state, pid, tier, memo) {
   const g = goal(state, pid);
   if ((g === 'road' || g === 'ship') && has(p.res, COST[g]) && (memo.routes || 0) < 4) {
     const rt = routeTowardBest(state, pid, tier);
-    if (rt && has(p.res, COST[rt.kind])) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
+    if (rt && has(p.res, rtCost(state, rt))) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
   }
   if (state.deck.length && has(p.res, costOf(state, pid, 'card'))) {
     const hurts = g === 'town' && (p.res.ore < 4 || p.res.grain < 3);
@@ -507,7 +533,7 @@ function tryBuild(state, pid, tier, memo) {
   }
   if (tier >= 3 && sumRes(p.res) >= 6 && (memo.routes || 0) < 2) {
     const rt = routeTowardBest(state, pid, tier);
-    if (rt && has(p.res, COST[rt.kind])) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
+    if (rt && has(p.res, rtCost(state, rt))) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
   }
   return null;
 }

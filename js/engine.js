@@ -18,6 +18,78 @@ export const HALLS = {
   guard:   { name: 'Guard Hall',   res: 'ore',    icon: '🛡️', perks: ['', 'Promoting a warden costs only ore', 'Wardens can reach rank 3', 'Guard Charter: +2 points if you get here first'] },
 };
 export const RAID_LEN = 7, WARDEN_MAX = 6;
+// Rivers & Caravans: our own expansion. Bridges cross the river, coins buy goods, caravans spread trade.
+export const COST_BRIDGE = { clay: 2, timber: 1 };
+COST.caravan = { grain: 1, wool: 1 };
+export const CARAVAN_MAX = 12, COIN_PRICE = 2;
+export const edgeCost = (state, e) => (state.rivers && state.rivers.includes(+e)) ? COST_BRIDGE : COST.road;
+function makeRiver(board, rnd) {
+  const land = h => isLand(board.hexes[h].terrain) && board.hexes[h].terrain !== 'desert';
+  const inner = e => board.edges[e].hexes.length === 2 && board.edges[e].hexes.every(land);
+  const coastV = board.vertices.filter(v => v.hexes.filter(h => isLand(board.hexes[h].terrain)).length <= 2 && v.edges.some(inner));
+  let best = [];
+  for (let t = 0; t < 80 && best.length < 6; t++) {
+    let v = coastV[Math.floor(rnd() * coastV.length)];
+    if (!v) break;
+    const seen = new Set([v.id]), path = [];
+    while (path.length < 7) {
+      const opts = v.edges.filter(e => inner(e) && !path.includes(e)).map(e => [e, board.edges[e].v[0] === v.id ? board.edges[e].v[1] : board.edges[e].v[0]]).filter(([, n]) => !seen.has(n));
+      if (!opts.length) break;
+      const [e, n] = opts[Math.floor(rnd() * opts.length)];
+      path.push(e); seen.add(n); v = board.vertices[n];
+    }
+    if (path.length > best.length) best = path;
+  }
+  return best;
+}
+function caravanStart(board) {
+  const d = board.hexes.find(h => h.terrain === 'desert') || board.hexes.find(h => isLand(h.terrain));
+  return d.id;
+}
+export function caravanTargets(state) {
+  if (!state.options.caravans) return [];
+  const B = state.board, cam = state.camels;
+  if (cam.length >= CARAVAN_MAX) return [];
+  let ends;
+  if (!cam.length) ends = new Set(B.hexes[state.oasis].vertices);
+  else {
+    const deg = {};
+    for (const e of cam) for (const v of B.edges[e].v) deg[v] = (deg[v] || 0) + 1;
+    ends = new Set(Object.keys(deg).filter(v => deg[v] === 1).map(Number));
+  }
+  const onLine = new Set(cam.flatMap(e => B.edges[e].v));
+  const out = [];
+  for (const v of ends) for (const e of B.vertices[v].edges) {
+    if (cam.includes(e)) continue;
+    const ed = B.edges[e];
+    if (!ed.hexes.some(h => isLand(B.hexes[h].terrain))) continue;
+    const other = ed.v[0] === v ? ed.v[1] : ed.v[0];
+    if (cam.length && onLine.has(other)) continue;
+    out.push(e);
+  }
+  return [...new Set(out)];
+}
+function coin(state, p, n, why) { p.coins += n; if (why) log(state, `${p.name} earns ${n} coin${n > 1 ? 's' : ''} ${why}.`, { kind: 'coin', pid: p.id, quiet: true }); updatePurse(state); }
+function updatePurse(state) {
+  if (!state.options.caravans) return;
+  const max = Math.max(...state.players.map(p => p.coins));
+  const top = state.players.filter(p => p.coins === max);
+  const h = state.purse;
+  if (h !== null && state.players[h].coins === max) return;
+  const prev = h;
+  state.purse = max >= 4 && top.length === 1 ? top[0].id : (h !== null && state.players[h].coins >= max ? h : null);
+  if (state.purse !== prev && state.purse !== null) log(state, `${state.players[state.purse].name} holds the Golden Purse (+1 point).`, { kind: 'bonus' });
+}
+function updateCaravanMaster(state) {
+  const cnt = state.players.map(p => state.camelBy.filter(x => x === p.id).length);
+  const max = Math.max(...cnt);
+  const h = state.caravanMaster;
+  if (h !== null && cnt[h] === max) return;
+  const top = state.players.filter(p => cnt[p.id] === max);
+  const prev = h;
+  state.caravanMaster = max >= 3 && top.length === 1 ? top[0].id : h;
+  if (state.caravanMaster !== prev && state.caravanMaster !== null) log(state, `${state.players[state.caravanMaster].name} becomes Caravan Master (+1 point).`, { kind: 'bonus' });
+}
 export function costOf(state, pid, what) {
   const p = state.players[pid], h = p.halls;
   if (h && what === 'card' && h.scholar >= 2) return { grain: 1, ore: 1 };
@@ -71,6 +143,7 @@ export function createGame(opts) {
     clientId: p.clientId || null,
     res: emptyRes(), dev: [], knights: 0, roadsLeft: PIECES.road, villagesLeft: PIECES.village, townsLeft: PIECES.town,
     shipsLeft: voyages ? PIECES.ship : 0, charters: [], longest: 0,
+    ...(opts.caravans ? { coins: 0 } : {}),
     ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX } : {}),
   }));
   const bank = {}; for (const k of RES) bank[k] = spec.bank;
@@ -81,12 +154,13 @@ export function createGame(opts) {
   const state = {
     v: 1, seed, rng: seed ^ 0x9e3779b9,
     options: {
-      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0)), voyages, wardens: !!opts.wardens,
+      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0) + (opts.caravans ? 1 : 0)), voyages, wardens: !!opts.wardens, caravans: !!opts.caravans,
       friendlyBandit: !!opts.friendlyBandit,
       extraBuild: opts.extraBuild ?? (n >= 5),
     },
     board, players, bank, deck,
     buildings: {}, roads: {}, ships: {},
+    rivers: opts.caravans ? makeRiver(board, rnd) : [], camels: [], camelBy: [], oasis: opts.caravans ? caravanStart(board) : null, purse: null, caravanMaster: null, coinBuys: 0,
     wardens: {}, raid: opts.wardens ? { pos: 0, last: null } : null, hallCharter: { market: null, scholar: null, guard: null },
     bandit: board.banditStart, raider: voyages ? board.raiderStart : null, fogPool, boardVer: 0, goldPick: null,
     phase: 'setup',
@@ -269,6 +343,8 @@ export function visibleVP(state, pid) {
   for (const b of Object.values(state.buildings)) if (b.owner === pid) vp += b.type === 'town' ? 2 : 1;
   vp += (state.players[pid].charters || []).length;
   vp += state.players[pid].shields || 0;
+  if (state.purse === pid) vp += 1;
+  if (state.caravanMaster === pid) vp += 1;
   if (state.hallCharter) for (const k in state.hallCharter) if (state.hallCharter[k] === pid) vp += 2;
   if (state.longestRoad === pid) vp += 2;
   if (state.largestArmy === pid) vp += 2;
@@ -584,6 +660,7 @@ const ACTIONS = {
       state.buildings[at] = { owner: pid, type: 'village' };
       p.villagesLeft--;
       log(state, `${p.name} builds a village.`, { kind: 'build', pid, v: at });
+      if (state.rivers.length && state.board.vertices[at].edges.some(e => state.rivers.includes(e))) coin(state, p, 1, 'for a riverside village');
       charter(state, pid, at);
       updateLongestRoad(state);
       return ok();
@@ -596,6 +673,7 @@ const ACTIONS = {
       payRes(state, p, COST.town);
       b.type = 'town'; p.townsLeft--; p.villagesLeft++;
       log(state, `${p.name} upgrades to a town.`, { kind: 'build', pid, v: at });
+      if (state.rivers.length && state.board.vertices[at].edges.some(e => state.rivers.includes(e))) coin(state, p, 1, 'for a riverside town');
       return ok();
     }
     if (what === 'card') {
@@ -605,6 +683,29 @@ const ACTIONS = {
       const type = state.deck.pop();
       p.dev.push({ type, turn: state.turn });
       log(state, `${p.name} buys a fortune card.`, { kind: 'buycard', secretCard: type, pid });
+      return ok();
+    }
+    if (what === 'caravan') {
+      if (!state.options.caravans) return err('Not in this game');
+      if (!hasRes(p.res, COST.caravan)) return err('Not enough resources');
+      if (!caravanTargets(state).includes(at)) return err('Caravans extend from the oasis or the end of the line');
+      payRes(state, p, COST.caravan);
+      state.camels.push(at); state.camelBy.push(pid);
+      log(state, `${p.name} sends a caravan.`, { kind: 'build', pid, e: at, camel: true });
+      coin(state, p, 1);
+      const paid = new Set([pid]);
+      for (const v of state.board.edges[at].v) { const b = state.buildings[v]; if (b && !paid.has(b.owner)) { paid.add(b.owner); coin(state, state.players[b.owner], 1, 'from a passing caravan'); } }
+      updateCaravanMaster(state);
+      return ok();
+    }
+    if (what === 'coinbuy') {
+      if (!state.options.caravans || !RES.includes(at)) return err('Bad pick');
+      if (state.coinBuys >= 2) return err('Two coin purchases per turn');
+      if (p.coins < COIN_PRICE) return err(`Needs ${COIN_PRICE} coins`);
+      if (state.bank[at] < 1) return err('The bank is out');
+      p.coins -= COIN_PRICE; p.res[at]++; state.bank[at]--; state.coinBuys++;
+      log(state, `${p.name} spends ${COIN_PRICE} coins on 1 ${at}.`, { kind: 'trade', pid });
+      updatePurse(state);
       return ok();
     }
     if (what === 'warden') {
@@ -783,7 +884,7 @@ function nextTurn(state) {
   state.current = state.turnOrder[(i + 1) % state.turnOrder.length];
   state.turn++;
   state.phase = 'roll'; state.rolled = false; state.devPlayed = false; state.dice = null; state.offer = null;
-  state.shipMoved = false;
+  state.shipMoved = false; state.coinBuys = 0;
   state.botTurn = {};
   log(state, `${state.players[state.current].name}'s turn.`, { kind: 'turn', pid: state.current });
 }
@@ -794,11 +895,13 @@ function buildRoad(state, pid, edge, free) {
     if (state.phase !== 'roadwork' || !isTurn(state, pid)) return err('Not now');
   }
   if (!p.roadsLeft) return err('No roads left');
-  if (!free && !hasRes(p.res, COST.road)) return err('Not enough resources');
+  const rc = edgeCost(state, edge), bridge = rc !== COST.road;
+  if (!free && !hasRes(p.res, rc)) return err(bridge ? 'A bridge needs 2 brick and 1 timber' : 'Not enough resources');
   if (!canRoad(state, pid, edge)) return err('Road must connect to your network');
-  if (!free) payRes(state, p, COST.road);
+  if (!free) payRes(state, p, rc);
   state.roads[edge] = pid; p.roadsLeft--;
-  log(state, `${p.name} builds a road.`, { kind: 'build', pid, e: edge });
+  log(state, `${p.name} builds a ${bridge ? 'bridge' : 'road'}.`, { kind: 'build', pid, e: edge });
+  if (bridge) coin(state, p, 1, 'for the bridge');
   reveal(state, pid, edge);
   updateLongestRoad(state);
   if (free) {
