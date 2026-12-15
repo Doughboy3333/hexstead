@@ -56,6 +56,7 @@ function vertexScore(state, pid, v, tier) {
     s += pips * w;
     kinds.add(r);
   }
+  if (state.castaways && state.castaways.includes(v)) s += tier >= 2 ? 6 : 3;
   if (vert.harbor && tier >= 2) {
     if (vert.harbor === 'any') s += 1.2;
     else s += prod[vert.harbor] >= 5 ? 2.5 : 0.6;
@@ -430,8 +431,9 @@ function decideTurn(state, pid) {
 
 // Rivers & Caravans: spend coins on what the goal is missing, send caravans past your own buildings.
 function caravanMove(state, pid, tier, memo) {
-  if (!state.options.caravans) return null;
   const p = state.players[pid];
+  if (state.options.fleets && !p.swift && has(p.res, COST.swift) && sumRes(p.res) >= (tier >= 3 ? 5 : 7) && Object.keys(state.ships).length) return { type: 'build', what: 'swift' };
+  if (!state.options.caravans) return null;
   const g = goal(state, pid);
   const need = g ? missing(p.res, COST[g]) : {};
   const want = RES.filter(k => need[k] && state.bank[k] > 0).sort((a, b) => need[b] - need[a])[0];

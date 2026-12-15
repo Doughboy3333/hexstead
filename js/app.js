@@ -11,7 +11,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.5.0';
+const VERSION = '3.6.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -222,7 +222,7 @@ function hostStartGame() {
   }
   H.state = createGame({
     players: L.seats.map(s => ({ name: s.name, color: colorHex(s.color), kind: s.type === 'bot' ? 'bot' : 'human', difficulty: s.difficulty, clientId: s.clientId })),
-    mapType, mapMode, presetId, mode: L.opts.mode || 'classic', vpToWin: L.opts.vpToWin, friendlyBandit: L.opts.friendlyBandit, wardens: !!L.opts.wardens, caravans: !!L.opts.caravans, extraBuild: n >= 5 && L.opts.extraBuild,
+    mapType, mapMode, presetId, mode: L.opts.mode || 'classic', vpToWin: L.opts.vpToWin, friendlyBandit: L.opts.friendlyBandit, wardens: !!L.opts.wardens, caravans: !!L.opts.caravans, fleets: !!(L.opts.fleets && L.opts.mode === 'voyages'), extraBuild: n >= 5 && L.opts.extraBuild,
   });
   L.started = true;
   S.screen = 'game';
@@ -368,6 +368,7 @@ function renderLobby(isHost) {
         ${L.opts.mode === 'voyages' ? `<p class="muted" style="margin:0 0 6px">Sail to outer isles (+1 point for each new isle you settle), lift the Mist to discover land, mine Gold Veins for any resource, and dodge the Sea Raider.</p>` : ''}
         <div class="row" style="margin-bottom:6px"><span class="grow">Points to win</span>${isHost ? `<div class="seg">${[8, 10, 11, 12, 13, 14, 15, 16, 17].map(v => `<button class="${L.opts.vpToWin === v ? 'on' : ''}" data-act="vp" data-v="${v}">${v}</button>`).join('')}</div>` : `<b>${L.opts.vpToWin}</b>`}</div>
         <label class="toggle"><input type="checkbox" id="wardensOpt" ${L.opts.wardens ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🛡️ <b>Wardens &amp; Raiders</b> <span class="muted">(expansion: station wardens, fend off raider fleets, raise three Halls. +2 points to win)</span></label>
+        ${L.opts.mode === 'voyages' ? `<label class="toggle"><input type="checkbox" id="fleetsOpt" ${L.opts.fleets ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🧭 <b>Explorer Fleets</b> <span class="muted">(expansion: rescue stranded crews, find treasure in the Mist, race to be Cartographer, fit Swift Sails. +2 points to win)</span></label>` : ''}
         <label class="toggle"><input type="checkbox" id="caravansOpt" ${L.opts.caravans ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🐪 <b>Rivers &amp; Caravans</b> <span class="muted">(expansion: a river to bridge, coins to spend, caravans from the oasis. +1 point to win)</span></label>
         <label class="toggle"><input type="checkbox" id="friendly" ${L.opts.friendlyBandit ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Friendly bandit <span class="muted">(can't target players with 2 or fewer points)</span></label>
         ${n >= 5 ? `<label class="toggle"><input type="checkbox" id="extra" ${L.opts.extraBuild ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Extra build phase <span class="muted">(others may build after each turn)</span></label>` : ''}
@@ -388,6 +389,8 @@ function renderLobby(isHost) {
   if (ms) ms.onchange = () => { H.lobby.opts.map = ms.value; hostBroadcast(); saveSession(); };
   const wo = document.getElementById('wardensOpt');
   if (wo && isHost) wo.onchange = () => { const was = !!H.lobby.opts.wardens; H.lobby.opts.wardens = wo.checked; if (was !== wo.checked) H.lobby.opts.vpToWin += wo.checked ? 2 : -2; hostBroadcast(); saveSession(); render(); };
+  const fo = document.getElementById('fleetsOpt');
+  if (fo && isHost) fo.onchange = () => { const was = !!H.lobby.opts.fleets; H.lobby.opts.fleets = fo.checked; if (was !== fo.checked) H.lobby.opts.vpToWin += fo.checked ? 2 : -2; hostBroadcast(); saveSession(); render(); };
   const co = document.getElementById('caravansOpt');
   if (co && isHost) co.onchange = () => { const was = !!H.lobby.opts.caravans; H.lobby.opts.caravans = co.checked; if (was !== co.checked) H.lobby.opts.vpToWin += co.checked ? 1 : -1; hostBroadcast(); saveSession(); render(); };
   const fr = document.getElementById('friendly');
@@ -562,7 +565,7 @@ function renderGame() {
       <div class="av">${av}</div>
       <div class="n">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</div>
       <div class="vp">${q.id === me ? q.vpTotal : q.vp}</div>
-      <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span>${v.options.wardens && !q.knights ? '' : `<span>⚔️${q.knights}</span>`}${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}${v.options.caravans ? `<span title="Coins">🪙${q.coins}</span>${v.purse === q.id ? '<span title="Golden Purse (+1)">👛</span>' : ''}${v.caravanMaster === q.id ? '<span title="Caravan Master (+1)">🐪</span>' : ''}` : ''}${v.options.wardens ? `<span title="Rallied warden strength">🪖${defenseOf(v, q.id)}</span>${q.shields ? `<span title="Realm Shields">🏅${q.shields}</span>` : ''}` : ''}</div>
+      <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span>${v.options.wardens && !q.knights ? '' : `<span>⚔️${q.knights}</span>`}${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}${v.options.fleets ? `${q.rescues ? `<span title="Crews rescued (+1 each)">🛟${q.rescues}</span>` : ''}${v.cartographer === q.id ? '<span title="Cartographer (+2)">🧭</span>' : ''}${q.swift ? '<span title="Swift Sails">💨</span>' : ''}` : ''}${v.options.caravans ? `${q.coins ? `<span title="Coins">🪙${q.coins}</span>` : ''}${v.purse === q.id ? '<span title="Golden Purse (+1)">👛</span>' : ''}${v.caravanMaster === q.id ? '<span title="Caravan Master (+1)">🐪</span>' : ''}` : ''}${v.options.wardens ? `${defenseOf(v, q.id) ? `<span title="Rallied warden strength">🪖${defenseOf(v, q.id)}</span>` : ''}${q.shields ? `<span title="Realm Shields">🏅${q.shields}</span>` : ''}` : ''}</div>
     </div>`;
   }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
@@ -601,7 +604,7 @@ function renderGame() {
     <div class="txt">${st}${sub ? `<small>${sub}</small>` : ''}</div>
     ${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}
     ${v.options.wardens ? `<button class="raidchip ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm" title="Raiders arrive when the track fills. A 1 on either die moves them.">🏴‍☠️ <b>${v.raid.pos}/${RAID_LEN}</b> · ⚔${raidStrength(v)} vs 🪖<b>${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b></button>` : ''}
-    <div class="mode">${v.options.voyages ? '⛵' : ''}${v.options.wardens ? '🪖' : ''}${v.options.caravans ? '🐪' : ''}<span class="mlabel">${v.options.voyages ? ' VOYAGES' : v.options.wardens || v.options.caravans ? '' : 'CLASSIC'}${v.options.wardens ? ' WARDENS' : ''}${v.options.caravans ? ' CARAVANS' : ''}</span> · 🏁${v.options.vpToWin}${code ? ` · ${code} ${netBadge}` : ''}</div>`;
+    <div class="mode">${v.options.voyages ? '⛵' : ''}${v.options.wardens ? '🪖' : ''}${v.options.caravans ? '🐪' : ''}${v.options.fleets ? '🧭' : ''}${[v.options.wardens, v.options.caravans, v.options.fleets].filter(Boolean).length + (v.options.voyages ? 1 : 0) > 1 ? '' : `<span class="mlabel">${v.options.voyages ? ' VOYAGES' : v.options.wardens ? ' WARDENS' : v.options.caravans ? ' CARAVANS' : 'CLASSIC'}</span>`} · 🏁${v.options.vpToWin}${code ? ` · ${code} ${netBadge}` : ''}</div>`;
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '');
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
@@ -869,7 +872,8 @@ const MODALS = {
     const n = Math.min(v.goldPick[S.me], RES.reduce((s, k) => s + v.bank[k], 0));
     const sel = S.ui.md.gold || (S.ui.md.gold = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
     const tot = sumRes(sel);
-    return `<h3>💰 Gold vein! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
+    const tre = (v.log.slice(-4).some(e => e.t && e.t.includes('sunken treasure')));
+    return `<h3>💰 ${tre ? 'Sunken treasure' : 'Gold vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
       <div class="stepgrid">${RES.map(k => stepper(k, sel[k], Math.min(v.bank[k], sel[k] + n - tot), 'goldStep')).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${n}</span><button class="btn green" data-act="goldGo" ${tot === n ? '' : 'disabled'}>Take</button></div>`;
   },
@@ -898,6 +902,7 @@ const MODALS = {
     }).join('');
     return `<h3>Fortune cards</h3>${list || '<p class="muted">No cards yet. Buy one for 🐑🌾🪨.</p>'}
       ${v.devPlayed && mine ? '<p class="muted">You already played a card this turn.</p>' : ''}
+      ${v.options.fleets ? `<div class="dev"><div class="art">💨</div><div class="d"><b>Swift Sails</b>${p.swift ? 'Fitted: you can set sail twice each turn.' : 'Permanent upgrade: set sail twice each turn.'}</div>${p.swift ? '' : `<button class="btn small" data-act="buySwift" ${canBuildNow(v) && hasRes(p.res, COST.swift) ? '' : 'disabled'}>Fit ${costHtml(COST.swift)}</button>`}</div>` : ''}
       <div class="row" style="margin-top:8px"><span class="muted grow">${v.deckCount} left in the deck</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
   bazaar(v) {
@@ -976,6 +981,7 @@ const MODALS = {
     <p><b>Bonuses (2 pts each):</b> Longest Highway (5+ continuous roads) and Largest Militia (3+ Militia played).</p>
     <p><b>5–6 players:</b> the Great Isle map, a bigger bank and deck, and an extra build phase after each turn.</p>
     <p><b>⛵ Voyages:</b> Ships ${costHtml(COST.ship)} sail along water edges from your village or another ship (roads and ships only connect at your own buildings). Settling a new outer isle earns an Explorer's Charter (+1 point). Building next to the Mist reveals what's there, and land discoveries give you a free card. Gold Veins pay any resource you choose. On a 7 you may move the bandit or the Sea Raider; the raider blocks new ships beside it and robs ship owners. Longest Highway counts roads and ships together.</p>
+    <p><b>🧭 Explorer Fleets</b> (Voyages lobby option, +2 points to win): Stranded crews wait on the coasts of outer isles. Reach one with a ship, road or village to rescue them (+1 point each). Some Mist tiles hide sunken treasure (pick 2 resources). The first player to lift 3 Mist tiles becomes the Cartographer (+2 points). Swift Sails ${costHtml(COST.swift)} (in the Cards panel) let you set sail twice a turn.</p>
     <p><b>🐪 Rivers &amp; Caravans</b> (lobby option, +1 point to win): A river winds across the island. A road along it is a bridge ${costHtml(COST_BRIDGE)} and earns 1 coin; a village or town beside it earns 1 coin too. Send a caravan ${costHtml(COST.caravan)} to extend the camel line from the oasis: you earn 1 coin and every other player with a building at its stop earns 1. Spend ${COIN_PRICE} coins for any resource (twice per turn). Golden Purse (+1): most coins, at least 4. Caravan Master (+1): most caravans, at least 3.</p>
     <p><b>🪖 Wardens &amp; Raiders</b> (lobby option, +2 points to win): Station a warden ${costHtml(COST.warden)} on an empty corner by your road. Wardens block other players' roads. Rally ${costHtml(COST.rally)} to make one count against raiders, promote ${costHtml(COST.promote)} to raise its rank (rank 3 needs Guard Hall 3). A rallied warden touching the bandit's tile can chase it off (you move it and steal). Each roll showing a 1 moves the raider fleet one step; at 7 they land, attacking with one strength per town on the board. If rallied wardens match it, the single strongest defender earns a Realm Shield (+1 point); a tie gives each a fortune card. If not, town owners with the weakest defense lose half their cards and a Hall level. Then every warden rests. <b>Halls</b> (need a town): Market (wool), Scholar (timber), Guard (ore); level n costs n of that resource. Level 2 and 3 give perks, and the first to level 4 in a hall wins its Charter (+2 points).</p>
     </div><button class="btn green small" data-act="closeModal">Got it</button>`;
@@ -1024,6 +1030,7 @@ const ACT = {
   buyCard: () => send({ type: 'build', what: 'card' }),
   openTrade: () => { S.ui.modal = 'trade'; S.ui.md = { tab: 'players' }; renderModal(); },
   openCards: () => { S.ui.modal = 'cards'; S.ui.md = {}; renderModal(); },
+  buySwift: () => send({ type: 'build', what: 'swift' }),
   openBazaar: () => { S.ui.modal = 'bazaar'; S.ui.md = {}; renderModal(); },
   caravanMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'caravan'; renderModal(); renderGame(); },
   coinBuy: el => send({ type: 'build', what: 'coinbuy', at: el.dataset.k }),

@@ -442,6 +442,19 @@ export function renderBoard(view, ui) {
     out += `<g pointer-events="none"><path d="${d}" fill="none" stroke="#2f6f9a" stroke-width="20" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#5db8e8" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#bfe9ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 14" opacity=".8"/></g>`;
     if (view.roads[eid] !== undefined) { const s1 = seg(eid, 0.18); out += `<g pointer-events="none"><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#8d8577" stroke-width="24" stroke-linecap="round"/><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#bdb4a2" stroke-width="18" stroke-linecap="round" stroke-dasharray="6 3"/></g>`; }
   }
+  for (const cv of view.castaways || []) {
+    const v = b.vertices[cv], x = v.x * S, y = v.y * S;
+    out += `<g class="castaway" transform="translate(${x.toFixed(1)} ${(y - 10).toFixed(1)}) scale(1.6)" pointer-events="none">
+      <ellipse cx="0" cy="12" rx="20" ry="6" fill="rgba(0,0,0,.25)"/>
+      <rect x="-17" y="4" width="34" height="8" rx="2" fill="#a8763f" stroke="#4a2e16" stroke-width="1.6"/>
+      <path d="M-11 4 V12 M-4 4 V12 M3 4 V12 M10 4 V12" stroke="#6e4a22" stroke-width="1.2"/>
+      <path d="M12 4 L12 -26" stroke="#4a2e16" stroke-width="2.4"/>
+      <path d="M12 -26 L28 -21 L12 -15 Z" fill="#e83b2e" stroke="#7a1a10" stroke-width="1.2"/>
+      <circle cx="-3" cy="-12" r="5" fill="#f0c9a0" stroke="#1a0f06" stroke-width="1.3"/>
+      <path d="M-8 4 L-7 -7 L1 -7 L2 4 Z" fill="#f3e6c4" stroke="#1a0f06" stroke-width="1.3"/>
+      <path d="M1 -6 L8 -16" stroke="#f0c9a0" stroke-width="2.6" stroke-linecap="round"/>
+      <text x="0" y="-30" text-anchor="middle" font-size="13" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#7a1a10" stroke-width="3" paint-order="stroke">SOS</text></g>`;
+  }
   if (view.oasis !== null && view.oasis !== undefined) {
     const oh = b.hexes[view.oasis], ox = oh.x * S - 34, oy = oh.y * S + 40;
     out += `<g pointer-events="none"><ellipse cx="${ox}" cy="${oy}" rx="26" ry="11" fill="#3b9ad0" stroke="#e9d9a6" stroke-width="4"/><ellipse cx="${ox - 6}" cy="${oy - 3}" rx="10" ry="3" fill="#bfe9ff" opacity=".7"/>

@@ -22,6 +22,31 @@ export const RAID_LEN = 7, WARDEN_MAX = 6;
 export const COST_BRIDGE = { clay: 2, timber: 1 };
 COST.caravan = { grain: 1, wool: 1 };
 export const CARAVAN_MAX = 12, COIN_PRICE = 2;
+// Explorer Fleets (Voyages only): castaways to rescue, treasure in the Mist, the Cartographer award, Swift Sails.
+COST.swift = { grain: 1, wool: 1, ore: 1 };
+function placeCastaways(board, rnd) {
+  const B = board, out = [];
+  const cand = B.vertices.filter(v => v.hexes.some(h => B.hexes[h].island > 0 && isLand(B.hexes[h].terrain)) && v.hexes.some(h => B.hexes[h].terrain === 'sea'));
+  for (let t = 0; t < 200 && out.length < 3 && cand.length; t++) {
+    const v = cand[Math.floor(rnd() * cand.length)];
+    const isl = B.hexes[v.hexes.find(h => B.hexes[h].island > 0)].island;
+    if (out.some(o => o.isl === isl)) continue;
+    out.push({ v: v.id, isl });
+  }
+  return out.map(o => o.v);
+}
+function rescueCheck(state, pid, verts) {
+  if (!state.options.fleets) return;
+  for (const v of verts) {
+    const i = state.castaways.indexOf(v);
+    if (i < 0) continue;
+    state.castaways.splice(i, 1);
+    const p = state.players[pid];
+    p.rescues = (p.rescues || 0) + 1;
+    log(state, `🛟 ${p.name} rescues a stranded crew (+1 point)!`, { kind: 'bonus', pid });
+  }
+}
+export const sailMoves = (state, pid) => (state.players[pid].swift ? 2 : 1);
 export const edgeCost = (state, e) => (state.rivers && state.rivers.includes(+e)) ? COST_BRIDGE : COST.road;
 function makeRiver(board, rnd) {
   const land = h => isLand(board.hexes[h].terrain) && board.hexes[h].terrain !== 'desert';
@@ -134,6 +159,11 @@ export function createGame(opts) {
   if (voyages) ({ board, fogPool } = generateVoyages({ mapType, seed, presetId: opts.mapMode === 'preset' ? opts.presetId : null }));
   else board = generateBoard({ mapType, mode: opts.mapMode || 'random', presetId: opts.presetId, seed });
   const spec = voyages ? VOYAGE_MAPS[mapType] : MAPS[mapType];
+  if (opts.fleets && voyages && fogPool.length) {
+    const r0 = makeRng(seed ^ 0x2f1);
+    const idx = fogPool.map((_, i) => i); shuffle(idx, r0);
+    for (const i of idx.slice(0, Math.min(3, Math.ceil(fogPool.length / 3)))) fogPool[i] = { ...fogPool[i], treasure: true };
+  }
   const rnd = makeRng(seed ^ 0x5bd1e995);
   const deck = [];
   for (const [k, c] of Object.entries(spec.dev)) for (let i = 0; i < c; i++) deck.push(k);
@@ -144,6 +174,7 @@ export function createGame(opts) {
     res: emptyRes(), dev: [], knights: 0, roadsLeft: PIECES.road, villagesLeft: PIECES.village, townsLeft: PIECES.town,
     shipsLeft: voyages ? PIECES.ship : 0, charters: [], longest: 0,
     ...(opts.caravans ? { coins: 0 } : {}),
+    ...(opts.fleets && voyages ? { rescues: 0, lifted: 0, swift: false } : {}),
     ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX } : {}),
   }));
   const bank = {}; for (const k of RES) bank[k] = spec.bank;
@@ -154,13 +185,14 @@ export function createGame(opts) {
   const state = {
     v: 1, seed, rng: seed ^ 0x9e3779b9,
     options: {
-      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0) + (opts.caravans ? 1 : 0)), voyages, wardens: !!opts.wardens, caravans: !!opts.caravans,
+      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0) + (opts.caravans ? 1 : 0) + (opts.fleets && voyages ? 2 : 0)), voyages, wardens: !!opts.wardens, caravans: !!opts.caravans, fleets: !!(opts.fleets && voyages),
       friendlyBandit: !!opts.friendlyBandit,
       extraBuild: opts.extraBuild ?? (n >= 5),
     },
     board, players, bank, deck,
     buildings: {}, roads: {}, ships: {},
     rivers: opts.caravans ? makeRiver(board, rnd) : [], camels: [], camelBy: [], oasis: opts.caravans ? caravanStart(board) : null, purse: null, caravanMaster: null, coinBuys: 0,
+    castaways: opts.fleets && voyages ? placeCastaways(board, rnd) : [], cartographer: null,
     wardens: {}, raid: opts.wardens ? { pos: 0, last: null } : null, hallCharter: { market: null, scholar: null, guard: null },
     bandit: board.banditStart, raider: voyages ? board.raiderStart : null, fogPool, boardVer: 0, goldPick: null,
     phase: 'setup',
@@ -227,7 +259,7 @@ export function canShip(state, pid, e) {
 }
 // Set sail: once per turn you may move one ship at the loose end of a line (not one launched this turn).
 export function movableShips(state, pid) {
-  if (!state.options.voyages || state.shipMoved) return [];
+  if (!state.options.voyages || (state.shipMoved || 0) >= sailMoves(state, pid)) return [];
   const B = state.board, built = state.shipBuilt || {};
   return Object.keys(state.ships).map(Number).filter(e => {
     if (state.ships[e] !== pid || built[e] === state.turn) return false;
@@ -345,6 +377,8 @@ export function visibleVP(state, pid) {
   vp += state.players[pid].shields || 0;
   if (state.purse === pid) vp += 1;
   if (state.caravanMaster === pid) vp += 1;
+  vp += state.players[pid].rescues || 0;
+  if (state.cartographer === pid) vp += 2;
   if (state.hallCharter) for (const k in state.hallCharter) if (state.hallCharter[k] === pid) vp += 2;
   if (state.longestRoad === pid) vp += 2;
   if (state.largestArmy === pid) vp += 2;
@@ -634,15 +668,16 @@ const ACTIONS = {
   },
   moveShip(state, pid, { from, to }) {
     if (!isTurn(state, pid) || state.phase !== 'main') return err('Not now');
-    if (state.shipMoved) return err('You already set sail this turn');
+    if ((state.shipMoved || 0) >= sailMoves(state, pid)) return err('You already set sail this turn');
     if (!movableShips(state, pid).includes(from)) return err('That ship can\'t move');
     if (!shipMoveTargets(state, pid, from).includes(to)) return err('Can\'t sail there');
     const p = state.players[pid];
     delete state.ships[from];
-    state.ships[to] = pid; state.shipMoved = true;
+    state.ships[to] = pid; state.shipMoved = (state.shipMoved || 0) + 1;
     (state.shipBuilt || (state.shipBuilt = {}))[to] = state.shipBuilt[from];
     log(state, `${p.name} sets sail.`, { kind: 'build', pid, e: to, ship: true });
     reveal(state, pid, to);
+    rescueCheck(state, pid, state.board.edges[to].v);
     updateLongestRoad(state);
     return ok();
   },
@@ -662,6 +697,7 @@ const ACTIONS = {
       log(state, `${p.name} builds a village.`, { kind: 'build', pid, v: at });
       if (state.rivers.length && state.board.vertices[at].edges.some(e => state.rivers.includes(e))) coin(state, p, 1, 'for a riverside village');
       charter(state, pid, at);
+      rescueCheck(state, pid, [at]);
       updateLongestRoad(state);
       return ok();
     }
@@ -683,6 +719,14 @@ const ACTIONS = {
       const type = state.deck.pop();
       p.dev.push({ type, turn: state.turn });
       log(state, `${p.name} buys a fortune card.`, { kind: 'buycard', secretCard: type, pid });
+      return ok();
+    }
+    if (what === 'swift') {
+      if (!state.options.fleets) return err('Not in this game');
+      if (p.swift) return err('Already fitted');
+      if (!hasRes(p.res, COST.swift)) return err('Not enough resources');
+      payRes(state, p, COST.swift); p.swift = true;
+      log(state, `${p.name} fits Swift Sails: two ship moves per turn.`, { kind: 'build', pid });
       return ok();
     }
     if (what === 'caravan') {
@@ -902,6 +946,7 @@ function buildRoad(state, pid, edge, free) {
   state.roads[edge] = pid; p.roadsLeft--;
   log(state, `${p.name} builds a ${bridge ? 'bridge' : 'road'}.`, { kind: 'build', pid, e: edge });
   if (bridge) coin(state, p, 1, 'for the bridge');
+  rescueCheck(state, pid, state.board.edges[edge].v);
   reveal(state, pid, edge);
   updateLongestRoad(state);
   if (free) {
@@ -922,6 +967,7 @@ function buildShip(state, pid, edge, free) {
   (state.shipBuilt || (state.shipBuilt = {}))[edge] = state.turn;
   log(state, `${p.name} launches a ship.`, { kind: 'build', pid, e: edge, ship: true });
   reveal(state, pid, edge);
+  rescueCheck(state, pid, state.board.edges[edge].v);
   updateLongestRoad(state);
   if (free) {
     state.roadBuilding--;
@@ -944,6 +990,21 @@ function reveal(state, pid, edge) {
     let bonus = '';
     if (r && state.bank[r] > 0) { p.res[r]++; state.bank[r]--; bonus = ` and finds 1 ${r}`; }
     log(state, d.terrain === 'sea' ? `${p.name} sails into the Mist: open sea.` : `${p.name} discovers ${TERRAIN[d.terrain].name} in the Mist${bonus}!`, { kind: 'discover', pid, hex: h });
+    if (state.options.fleets) {
+      p.lifted = (p.lifted || 0) + 1;
+      if (state.cartographer === null && p.lifted >= 3) { state.cartographer = pid; log(state, `🧭 ${p.name} becomes the Cartographer (+2 points)!`, { kind: 'bonus', pid }); }
+      if (d.treasure) {
+        if (state.phase === 'main' && !state.goldPick) {
+          const n = Math.min(2, sumRes(state.bank));
+          if (n > 0) { state.goldPick = { [pid]: n }; state.phase = 'gold'; }
+          log(state, `💰 ${p.name} finds a sunken treasure: pick 2 resources!`, { kind: 'bonus', pid });
+        } else {
+          const got = [];
+          for (let i = 0; i < 2; i++) { const pool = RES.filter(k => state.bank[k] > 0); if (!pool.length) break; const k = pool[Math.floor(rand(state) * pool.length)]; p.res[k]++; state.bank[k]--; got.push(k); }
+          log(state, `💰 ${p.name} finds a sunken treasure: ${got.join(' and ') || 'empty'}!`, { kind: 'bonus', pid });
+        }
+      }
+    }
   }
 }
 function charter(state, pid, v) {
