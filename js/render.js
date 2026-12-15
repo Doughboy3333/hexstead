@@ -102,6 +102,8 @@ export function pieceIcon(k, color = '#c8352b', size = 30) {
     : k === 'ship' ? `<g transform="translate(0 10) scale(.9)">${boat(color)}</g>`
     : k === 'village' ? `<g transform="translate(0 6) scale(1.1)">${house(color)}</g>`
     : k === 'town' ? `<g transform="translate(0 7) scale(.95)">${townShape(color)}</g>`
+    : k === 'warden' ? `<g transform="translate(0 1) scale(1.05)">${wardenShape(color, 1, true)}</g>`
+    : k === 'hall' ? `<g><path d="M-16 -4 L0 -16 L16 -4 Z" fill="#c9a56a" stroke="#4a2e16" stroke-width="1.8" stroke-linejoin="round"/><rect x="-14" y="-4" width="28" height="3" fill="#e8d3a4" stroke="#4a2e16" stroke-width="1.2"/>${[-10, -3.5, 3.5, 10].map(x => `<rect x="${x - 1.8}" y="-1" width="3.6" height="13" fill="#f3e6c4" stroke="#4a2e16" stroke-width="1"/>`).join('')}<rect x="-16" y="12" width="32" height="4" fill="#c9a56a" stroke="#4a2e16" stroke-width="1.4"/></g>`
     : `<g><rect x="-11" y="-15" width="22" height="30" rx="3" fill="#f3e6c4" stroke="#5a3d1c" stroke-width="2"/><rect x="-7" y="-11" width="14" height="22" rx="2" fill="none" stroke="#b08a4a" stroke-width="1.5"/><circle r="5" fill="#c8352b"/></g>`;
   return `<svg class="picon" width="${size}" height="${size}" viewBox="-20 -20 40 40" aria-hidden="true">${body}</svg>`;
 }
@@ -123,6 +125,20 @@ function townShape(color) {
     <path d="M-18 10 L-18 -2 L-8 -12 L2 -2 L2 10 Z" fill="${color}" stroke="#1a0f06" stroke-width="1.8" stroke-linejoin="round"/>
     <path d="M-16 -2 L-8 -10" stroke="${hl}" stroke-width="2" stroke-linecap="round"/>
     <rect x="-10" y="2" width="4.5" height="8" fill="rgba(0,0,0,.35)"/><rect x="6" y="-6" width="4" height="5" fill="rgba(0,0,0,.35)"/>`;
+}
+// Warden: a helmeted guard with a kite shield. Rank = chevrons on the shield; rallied = lit torch and gold rim.
+export function wardenShape(color, rank = 1, active = false) {
+  const d = shade(color, -0.35), hl = shade(color, 0.35);
+  const chev = [0, 1, 2].slice(0, rank).map(i => `<path d="M-5 ${-1 + i * 5} L0 ${3 + i * 5} L5 ${-1 + i * 5}" fill="none" stroke="#ffe9a8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  return `<ellipse cx="0" cy="13" rx="15" ry="4.5" fill="rgba(0,0,0,.3)"/>
+    ${active ? `<circle cx="0" cy="-2" r="20" fill="rgba(255,214,90,.28)" stroke="#ffd65a" stroke-width="2.5"/>` : ''}
+    <path d="M-9 12 L-7 -6 L7 -6 L9 12 Z" fill="${d}" stroke="#1a0f06" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="0" cy="-11" r="6.5" fill="#f0c9a0" stroke="#1a0f06" stroke-width="1.5"/>
+    <path d="M-7.5 -12 Q0 -22 7.5 -12 Z" fill="#9aa3ad" stroke="#1a0f06" stroke-width="1.4"/>
+    ${active ? `<path d="M11 10 L11 -14" stroke="#5a3d1c" stroke-width="2.4"/><path d="M11 -14 q-4 -6 0 -10 q4 4 0 10" fill="#ff9a2a" stroke="#c4501a" stroke-width="1"/>` : `<path d="M11 10 L11 -12" stroke="#7a6a58" stroke-width="2.4"/>`}
+    <path d="M-10 -5 L10 -5 L10 5 Q10 13 0 17 Q-10 13 -10 5 Z" fill="${active ? color : shade(color, -0.15)}" stroke="${active ? '#ffd65a' : '#1a0f06'}" stroke-width="${active ? 2.4 : 1.8}" stroke-linejoin="round"/>
+    <path d="M-8 -3 L-8 4" stroke="${hl}" stroke-width="1.6" stroke-linecap="round"/>
+    ${chev}`;
 }
 function roadShape(x1, x2, color) {
   const d = shade(color, -0.4), hl = shade(color, 0.4), w = x2 - x1;
@@ -431,12 +447,23 @@ export function renderBoard(view, ui) {
     const cls = fresh.v.has(vid) ? 'pop' : '';
     out += bd.type === 'town' ? town(v.x * S, v.y * S, colorOf(bd.owner), cls) : village(v.x * S, v.y * S, colorOf(bd.owner), cls);
   }
+  // wardens
+  const wd = Object.entries(view.wardens || {}).map(([vid, w]) => [+vid, w]).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
+  for (const [vid, w] of wd) {
+    const v = b.vertices[vid];
+    const cls = fresh.v.has(vid) ? 'pop' : '';
+    out += `<g class="${cls}" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)" ${ui.myWardens && ui.myWardens.has(vid) ? `data-wv="${vid}" style="cursor:pointer"` : 'pointer-events="none"'}>${wardenShape(colorOf(w.owner), w.rank, w.active)}${ui.myWardens && ui.myWardens.has(vid) ? '<circle r="22" fill="transparent"/>' : ''}</g>`;
+  }
+  if (pend && pend.kind === 'warden') {
+    const v = b.vertices[pend.id];
+    out += `<g opacity=".75" class="ghost" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)">${wardenShape(ui.myColor, 1, false)}</g>`;
+  }
   if (pend && (pend.kind === 'village' || pend.kind === 'town')) {
     const v = b.vertices[pend.id];
     out += `<g opacity=".75" class="ghost">${pend.kind === 'town' ? town(v.x * S, v.y * S, ui.myColor) : village(v.x * S, v.y * S, ui.myColor)}</g>`;
   }
   if (ui.vertexTargets) for (const vid of ui.vertexTargets) {
-    if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town')) continue;
+    if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town' || pend.kind === 'warden')) continue;
     const v = b.vertices[vid];
     out += `<circle data-v="${vid}" cx="${v.x * S}" cy="${v.y * S}" r="34" fill="transparent"/>`;
     out += `<circle class="spot" cx="${v.x * S}" cy="${v.y * S}" r="10" fill="rgba(255,240,170,.85)" stroke="rgba(74,46,22,.8)" stroke-width="2.5" pointer-events="none"/>`;

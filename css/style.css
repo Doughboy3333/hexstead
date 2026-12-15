@@ -436,3 +436,21 @@ body, .game {
   .buildcol .mainbtn .btn { min-height: 0; height: 100%; }
   .logdock { bottom: 140px; width: 60vw; }
 }
+/* v3.4 Wardens & Raiders */
+.raidchip { flex: none; border: 1px solid rgba(255,255,255,.18); background: rgba(20,30,45,.55); color: #f6ecd6; border-radius: 10px; padding: 2px 7px; font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: .5px; white-space: nowrap; cursor: pointer; }
+.raidchip b { font-size: 12px; }
+.raidchip.hot { background: rgba(160,40,30,.75); animation: pulse 1.2s infinite; }
+.hp { display: inline-block; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 4px; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.12); color: rgba(0,0,0,.35); margin-left: 2px; }
+.hp.on { background: #c99a3a; color: #fff; }
+.dev.sel { outline: 3px solid #ffd65a; border-radius: 10px; }
+@media (max-height: 420px) { .raidchip { font-size: 10px; padding: 1px 5px; } }
+.topstrip .txt { min-width: 96px; flex: 1 1 auto; }
+.cst.raidhot { color: #ffb3a8; font-weight: 900; }
+@media (max-width: 820px) { .raidchip { display: none; } }
+.topstrip .mode { flex: none; }
+@media (max-width: 820px) { .topstrip .mode .mlabel { display: none; } }
+.buildcol { overflow-y: auto; scrollbar-width: none; }
+.buildcol::-webkit-scrollbar { display: none; }
+.buildcol .bb .cst.rd { display: block; font-size: 8px; line-height: 1; margin-top: 1px; color: #e8d9b8; }
+.buildcol .bb .cst.rd.raidhot { color: #ffb3a8; }
+@media (max-height: 400px) { .buildcol .bb .picon { width: 21px; height: 21px; } .buildcol { gap: 3px; } }

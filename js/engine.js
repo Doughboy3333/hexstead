@@ -7,7 +7,23 @@ export const COST = {
   town: { grain: 2, ore: 3 },
   card: { wool: 1, grain: 1, ore: 1 },
   ship: { timber: 1, wool: 1 },
+  warden: { wool: 1, ore: 1 },
+  promote: { wool: 1, ore: 1 },
+  rally: { grain: 1 },
 };
+// Wardens & Raiders: our own expansion. Halls are paid in one resource, level n costs n of it.
+export const HALLS = {
+  market:  { name: 'Market Hall',  res: 'wool',   icon: '⚖️', perks: ['', 'Bank trades are 3:1 for everything', 'Wool and grain trade 2:1', 'Market Charter: +2 points if you get here first'] },
+  scholar: { name: 'Scholar Hall', res: 'timber', icon: '📜', perks: ['', 'Fortune cards cost no wool', 'Draw a free fortune card', 'Scholar Charter: +2 points if you get here first'] },
+  guard:   { name: 'Guard Hall',   res: 'ore',    icon: '🛡️', perks: ['', 'Promoting a warden costs only ore', 'Wardens can reach rank 3', 'Guard Charter: +2 points if you get here first'] },
+};
+export const RAID_LEN = 7, WARDEN_MAX = 6;
+export function costOf(state, pid, what) {
+  const p = state.players[pid], h = p.halls;
+  if (h && what === 'card' && h.scholar >= 2) return { grain: 1, ore: 1 };
+  if (h && what === 'promote' && h.guard >= 2) return { ore: 1 };
+  return COST[what];
+}
 export const PIECES = { road: 15, village: 5, town: 4, ship: 15 };
 export const DEV_INFO = {
   militia:  { name: 'Militia',           desc: 'Move the bandit and take a card from a neighbor. Counts toward Largest Militia.' },
@@ -55,6 +71,7 @@ export function createGame(opts) {
     clientId: p.clientId || null,
     res: emptyRes(), dev: [], knights: 0, roadsLeft: PIECES.road, villagesLeft: PIECES.village, townsLeft: PIECES.town,
     shipsLeft: voyages ? PIECES.ship : 0, charters: [], longest: 0,
+    ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX } : {}),
   }));
   const bank = {}; for (const k of RES) bank[k] = spec.bank;
   // random seating order for who goes first
@@ -64,12 +81,13 @@ export function createGame(opts) {
   const state = {
     v: 1, seed, rng: seed ^ 0x9e3779b9,
     options: {
-      vpToWin: opts.vpToWin || (voyages ? 12 : 10), voyages,
+      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0)), voyages, wardens: !!opts.wardens,
       friendlyBandit: !!opts.friendlyBandit,
       extraBuild: opts.extraBuild ?? (n >= 5),
     },
     board, players, bank, deck,
     buildings: {}, roads: {}, ships: {},
+    wardens: {}, raid: opts.wardens ? { pos: 0, last: null } : null, hallCharter: { market: null, scholar: null, guard: null },
     bandit: board.banditStart, raider: voyages ? board.raiderStart : null, fogPool, boardVer: 0, goldPick: null,
     phase: 'setup',
     setup: { order: [...order, ...order.slice().reverse()], idx: 0, step: 'village', lastVertex: null },
@@ -99,13 +117,16 @@ export function harborRatios(state, pid) {
     if (h === 'any') for (const k of RES) r[k] = Math.min(r[k], 3);
     else if (h) r[h] = 2;
   }
+  const hl = state.players[pid].halls;
+  if (hl && hl.market >= 2) for (const k of RES) r[k] = Math.min(r[k], 3);
+  if (hl && hl.market >= 3) { r.wool = 2; r.grain = 2; }
   return r;
 }
 
 export const landHex = (state, h) => isLand(state.board.hexes[h].terrain);
 const seaHex = (state, h) => state.board.hexes[h].terrain === 'sea';
 export function vertexFree(state, v) {
-  if (state.buildings[v]) return false;
+  if (state.buildings[v] || (state.wardens && state.wardens[v])) return false;
   return state.board.vertices[v].adj.every(a => !state.buildings[a]);
 }
 function touchesOwnRoad(state, pid, v) {
@@ -164,6 +185,8 @@ export function canRoad(state, pid, e, fromVertex) {
     const b = state.buildings[v];
     if (b && b.owner === pid) return true;
     if (b && b.owner !== pid) return false;
+    const w = state.wardens && state.wardens[v];
+    if (w && w.owner !== pid) return false;
     return state.board.vertices[v].edges.some(x => x !== e && state.roads[x] === pid);
   });
 }
@@ -177,10 +200,76 @@ export function legalTowns(state, pid) {
   return Object.entries(state.buildings).filter(([, b]) => b.owner === pid && b.type === 'village').map(([v]) => +v);
 }
 
+// ---------- Wardens & Raiders queries ----------
+export function legalWardenSpots(state, pid) {
+  if (!state.options.wardens) return [];
+  return state.board.vertices.map(v => v.id).filter(v => !state.buildings[v] && !state.wardens[v]
+    && state.board.vertices[v].hexes.some(h => landHex(state, h))
+    && state.board.vertices[v].edges.some(e => state.roads[e] === pid));
+}
+export const wardenMaxRank = (state, pid) => (state.players[pid].halls && state.players[pid].halls.guard >= 3) ? 3 : 2;
+export function myWardens(state, pid) {
+  return Object.entries(state.wardens || {}).filter(([, w]) => w.owner === pid).map(([v, w]) => ({ v: +v, ...w }));
+}
+export function defenseOf(state, pid) {
+  return myWardens(state, pid).reduce((s, w) => s + (w.active ? w.rank : 0), 0);
+}
+export function raidStrength(state) {
+  return Object.values(state.buildings).filter(b => b.type === 'town').length;
+}
+export function chaseTargets(state, pid) {
+  return myWardens(state, pid).filter(w => w.active && w.used !== state.turn && state.board.vertices[w.v].hexes.includes(state.bandit)).map(w => w.v);
+}
+function advanceRaid(state) {
+  const r = state.raid;
+  r.pos++;
+  if (r.pos < RAID_LEN) { log(state, `The raider fleet draws closer (${r.pos}/${RAID_LEN}).`, { kind: 'raid' }); return; }
+  r.pos = 0;
+  const str = raidStrength(state);
+  const def = state.players.map(q => defenseOf(state, q.id));
+  const total = def.reduce((a, b) => a + b, 0);
+  let msg;
+  if (str === 0) msg = 'Raiders land, but find no towns worth taking and sail off.';
+  else if (total >= str) {
+    const best = Math.max(...def);
+    const top = state.players.filter(q => def[q.id] === best && best > 0);
+    if (top.length === 1) { top[0].shields++; msg = `Raiders (${str}) are driven off by wardens (${total})! ${top[0].name} earns the Realm Shield (+1 point).`; }
+    else {
+      const got = [];
+      for (const q of top) if (state.deck.length) { q.dev.push({ type: state.deck.pop(), turn: state.turn }); got.push(q.name); }
+      msg = `Raiders (${str}) are driven off by wardens (${total})! ${got.length ? got.join(' and ') + ' each draw a fortune card.' : ''}`;
+    }
+  } else {
+    const owners = state.players.filter(q => Object.values(state.buildings).some(b => b.owner === q.id && b.type === 'town'));
+    const low = Math.min(...owners.map(q => def[q.id]));
+    const hit = owners.filter(q => def[q.id] === low);
+    const parts = [];
+    for (const q of hit) {
+      const n = Math.max(sumRes(q.res) ? 1 : 0, Math.floor(sumRes(q.res) / 2));
+      for (let i = 0; i < n; i++) {
+        const pool = RES.filter(k => q.res[k] > 0);
+        const k = pool[Math.floor(rand(state) * pool.length)];
+        q.res[k]--; state.bank[k]++;
+      }
+      let hall = '';
+      const hk = Object.keys(q.halls).filter(k => q.halls[k] > 0).sort((a, b) => q.halls[b] - q.halls[a])[0];
+      if (hk) { q.halls[hk]--; hall = `, ${HALLS[hk].name} drops a level`; }
+      parts.push(`${q.name} loses ${n} card${n === 1 ? '' : 's'}${hall}`);
+    }
+    msg = `Raiders (${str}) overrun the wardens (${total})! ${parts.join('; ')}.`;
+  }
+  for (const w of Object.values(state.wardens)) w.active = false;
+  state.raid.last = { turn: state.turn, str, total, won: str === 0 || total >= str };
+  state.raid.count = (state.raid.count || 0) + 1; if (!state.raid.last.won) state.raid.lost = (state.raid.lost || 0) + 1;
+  log(state, '🏴 ' + msg, { kind: 'raidland' });
+}
+
 export function visibleVP(state, pid) {
   let vp = 0;
   for (const b of Object.values(state.buildings)) if (b.owner === pid) vp += b.type === 'town' ? 2 : 1;
   vp += (state.players[pid].charters || []).length;
+  vp += state.players[pid].shields || 0;
+  if (state.hallCharter) for (const k in state.hallCharter) if (state.hallCharter[k] === pid) vp += 2;
   if (state.longestRoad === pid) vp += 2;
   if (state.largestArmy === pid) vp += 2;
   return vp;
@@ -197,7 +286,7 @@ export function longestRoadOf(state, pid) {
   const mine = B.edges.map(e => e.id).filter(e => kind(e));
   if (!mine.length) return 0;
   let best = 0;
-  const blocked = v => state.buildings[v] && state.buildings[v].owner !== pid;
+  const blocked = v => (state.buildings[v] && state.buildings[v].owner !== pid) || (state.wardens && state.wardens[v] && state.wardens[v].owner !== pid);
   const own = v => state.buildings[v] && state.buildings[v].owner === pid;
   const used = new Set();
   const dfs = (v, len, last) => {
@@ -359,6 +448,7 @@ const ACTIONS = {
     state.dice = [d1, d2]; state.rolled = true;
     state.rollHist[sum] = (state.rollHist[sum] || 0) + 1;
     const p = state.players[pid];
+    if (state.options.wardens && (d1 === 1 || d2 === 1)) advanceRaid(state);
     if (sum === 7) {
       log(state, `${p.name} rolls 7 — the bandit stirs!`, { kind: 'roll', dice: state.dice, pid });
       const discard = {};
@@ -457,6 +547,15 @@ const ACTIONS = {
     state.returnPhase = null;
     return ok();
   },
+  chaseBandit(state, pid, { at }) {
+    if (!isTurn(state, pid) || state.phase !== 'main') return err('Not now');
+    if (!chaseTargets(state, pid).includes(at)) return err('That warden can\'t reach the bandit');
+    const w = state.wardens[at];
+    w.used = state.turn; w.active = false;
+    log(state, `${state.players[pid].name}'s warden chases off the bandit!`, { kind: 'card', pid });
+    state.returnPhase = 'main'; state.phase = 'bandit';
+    return ok();
+  },
   moveShip(state, pid, { from, to }) {
     if (!isTurn(state, pid) || state.phase !== 'main') return err('Not now');
     if (state.shipMoved) return err('You already set sail this turn');
@@ -501,11 +600,56 @@ const ACTIONS = {
     }
     if (what === 'card') {
       if (!state.deck.length) return err('No cards left');
-      if (!hasRes(p.res, COST.card)) return err('Not enough resources');
-      payRes(state, p, COST.card);
+      if (!hasRes(p.res, costOf(state, pid, 'card'))) return err('Not enough resources');
+      payRes(state, p, costOf(state, pid, 'card'));
       const type = state.deck.pop();
       p.dev.push({ type, turn: state.turn });
       log(state, `${p.name} buys a fortune card.`, { kind: 'buycard', secretCard: type, pid });
+      return ok();
+    }
+    if (what === 'warden') {
+      if (!state.options.wardens) return err('Not in this game');
+      if (!p.wardensLeft) return err('No wardens left');
+      if (!hasRes(p.res, COST.warden)) return err('Not enough resources');
+      if (!legalWardenSpots(state, pid).includes(at)) return err('Wardens go on an empty corner by your road');
+      payRes(state, p, COST.warden);
+      state.wardens[at] = { owner: pid, rank: 1, active: false, used: null, promoted: state.turn };
+      p.wardensLeft--;
+      log(state, `${p.name} recruits a warden.`, { kind: 'build', pid, v: at, warden: true });
+      updateLongestRoad(state);
+      return ok();
+    }
+    if (what === 'promote' || what === 'rally') {
+      const w = state.wardens && state.wardens[at];
+      if (!w || w.owner !== pid) return err('Pick one of your wardens');
+      const c = costOf(state, pid, what);
+      if (!hasRes(p.res, c)) return err('Not enough resources');
+      if (what === 'rally') {
+        if (w.active) return err('Already rallied');
+        payRes(state, p, c); w.active = true;
+        log(state, `${p.name} rallies a warden.`, { kind: 'build', pid, v: at, warden: true, quiet: true });
+      } else {
+        if (w.rank >= wardenMaxRank(state, pid)) return err(w.rank >= 3 ? 'Already top rank' : 'Rank 3 needs Guard Hall level 3');
+        if (w.promoted === state.turn) return err('One promotion per warden per turn');
+        payRes(state, p, c); w.rank++; w.promoted = state.turn;
+        log(state, `${p.name} promotes a warden to rank ${w.rank}.`, { kind: 'build', pid, v: at, warden: true });
+      }
+      return ok();
+    }
+    if (what === 'hall') {
+      const H = HALLS[at];
+      if (!state.options.wardens || !H) return err('Not in this game');
+      const lvl = p.halls[at];
+      if (lvl >= 4) return err('Already at the top');
+      if (!Object.values(state.buildings).some(b => b.owner === pid && b.type === 'town')) return err('You need a town first');
+      const c = { [H.res]: lvl + 1 };
+      if (!hasRes(p.res, c)) return err(`Needs ${lvl + 1} ${H.res}`);
+      payRes(state, p, c);
+      p.halls[at] = lvl + 1;
+      let extra = '';
+      if (lvl + 1 === 3 && at === 'scholar' && state.deck.length) { p.dev.push({ type: state.deck.pop(), turn: state.turn }); extra = ' and draws a fortune card'; }
+      if (lvl + 1 === 4 && state.hallCharter[at] === null) { state.hallCharter[at] = pid; extra = ` and wins the ${H.name.split(' ')[0]} Charter (+2 points)`; }
+      log(state, `${p.name} raises the ${H.name} to level ${lvl + 1}${extra}.`, { kind: 'hall', pid });
       return ok();
     }
     return err('Unknown build');
