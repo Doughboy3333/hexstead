@@ -1,15 +1,15 @@
 // Hexstead app: screens, host/client controllers, game UI.
 import { RES, RES_INFO, MAPS, PRESETS, TERRAIN, compactBoard, expandBoard, isLand, VOYAGE_MAPS, VOYAGE_PRESETS } from './board.js';
 import {
-  createGame, apply, viewFor, COST, COLORS, DEV_INFO, legalVillages, legalRoads, legalTowns, legalShips,
+  createGame, apply, viewFor, COST, COLORS, DEV_INFO, legalVillages, legalRoads, legalTowns, legalShips, movableShips, shipMoveTargets,
   harborRatios, banditAllowed, sumRes, fmt,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
-import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon } from './render.js';
-import { sfx, FX, rollDice, fly, floatText } from './fx.js';
+import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait } from './render.js';
+import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.0.0';
+const VERSION = '3.2.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -52,6 +52,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.screen === 'game') keepAwake(); });
 
+const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay\b/g, 'Brick'));
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${RES_INFO[k].icon}${n > 1 ? '×' + n : ''}</span>`;
 const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
 const costHtml = c => RES.filter(k => c[k]).map(k => resIcon(k, 13).repeat(c[k])).join('');
@@ -211,7 +212,7 @@ function hostStartGame() {
   if (L.seats.length < 2) return toast('Add at least one more player', true);
   const n = L.seats.length;
   const mapType = n >= 5 ? 'extended' : 'standard';
-  let mapMode = L.opts.map === 'wild' ? 'wild' : 'balanced', presetId;
+  let mapMode = L.opts.map === 'wild' ? 'wild' : L.opts.map === 'spiral' && mapType === 'standard' ? 'spiral' : 'balanced', presetId;
   const list = L.opts.mode === 'voyages' ? VOYAGE_PRESETS[mapType] : PRESETS[mapType];
   if (L.opts.map.startsWith('preset:')) {
     const id = L.opts.map.slice(7);
@@ -343,7 +344,7 @@ function renderLobby(isHost) {
       ${s.type === 'bot' ? (isHost ? `<div class="seg">${['easy', 'medium', 'hard'].map(d => `<button class="${s.difficulty === d ? 'on' : ''}" data-act="botDiff" data-i="${i}" data-d="${d}">${DIFF[d]}</button>`).join('')}</div>` : `<span class="muted">${DIFF[s.difficulty]}</span>`) : ''}
       ${isHost && i > 0 ? `<button class="btn tiny alt" data-act="removeSeat" data-i="${i}">✕</button>` : ''}
     </div>`).join('');
-  const RANDOMS = L.opts.mode === 'voyages' ? [['random', 'Random voyage']] : [['random', 'Balanced random'], ['wild', 'Wild random']];
+  const RANDOMS = L.opts.mode === 'voyages' ? [['random', 'Random voyage']] : [['random', 'Balanced random'], ...(mapType === 'standard' ? [['spiral', 'Rulebook spiral numbers']] : []), ['wild', 'Wild random']];
   const curPreset = L.opts.map.startsWith('preset:') ? (presets.find(p => 'preset:' + p.id === L.opts.map) || presets[0]) : null;
   const curMap = curPreset ? curPreset.name : (RANDOMS.find(r => r[0] === L.opts.map) || RANDOMS[0])[1];
   const mapSel = isHost ? `<select class="text" id="mapSel">
@@ -413,6 +414,10 @@ function computeTargets(v) {
     if (ui.mode === 'ship') t.shipTargets = legalShips(v, me);
     if (ui.mode === 'village') t.vertexTargets = legalVillages(v, me, false);
     if (ui.mode === 'town') t.vertexTargets = legalTowns(v, me);
+    if (ui.mode === 'sail') {
+      if (ui.sailFrom === undefined || ui.sailFrom === null) t.sailFrom = movableShips(v, me);
+      else t.shipTargets = shipMoveTargets(v, me, ui.sailFrom), t.sailFromSel = ui.sailFrom;
+    }
   }
   return t;
 }
@@ -428,7 +433,7 @@ function statusText(v) {
     case 'gold': return v.goldPick && me in v.goldPick ? ['Gold! Pick resources', ''] : ['Miners are choosing…', ''];
     case 'bandit': return mine ? [v.options.voyages ? 'Move the bandit or raider' : 'Move the bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
     case 'roadwork': return mine ? [`Place ${v.roadBuilding} free ${v.options.voyages ? 'road/ship' : 'road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
-    case 'main': return mine ? (S.ui.mode ? [`Tap where to build`, 'Tap the button again to cancel.'] : ['Build, trade, or end turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
+    case 'main': return mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set sail', 'Tap a ship at the loose end of a line.'] : ['Set sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap where to build`, 'Tap the button again to cancel.'] : ['Build, trade, or end turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
     case 'extra': return v.extra.queue[0] === me ? ['Extra build phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build'];
     case 'over': return [`${esc(v.players[v.winner].name)} wins!`, ''];
   }
@@ -464,6 +469,7 @@ function playEvents(v, entries) {
             const from = hexCenterOnScreen(hid);
             const n = b.type === 'town' ? 2 : 1;
             const icon = r ? resIcon(r, 30) : '💰';
+            if (from) setTimeout(() => floatAt(from.x + (Math.random() - 0.5) * 30, from.y - 30 - (k % 3) * 14, `+${n} ${r ? resIcon(r, 16) : '💰'}`, v.players[b.owner].color), k * 60);
             if (b.owner === me && r) { mine = true; for (let i = 0; i < n; i++) fly(from, document.querySelector(`.rc[data-r="${r}"]`) || chipOf(me), `<span>${icon}</span>`, (k++) * 90); }
             else fly(from, chipOf(b.owner), `<span>${icon}</span>`, (k++) * 90);
           }
@@ -539,9 +545,9 @@ function renderGame() {
   const playersHtml = v.players.map(q => {
     const off = S.role === 'host' && H.lobby && H.lobby.seats[q.id] && H.lobby.seats[q.id].type === 'remote' && !H.lobby.seats[q.id].connected;
     const turn = q.id === myTurnActor(v) && phase !== 'over';
-    const av = q.kind === 'bot' ? '🤖' : esc((q.name || '?').trim().charAt(0).toUpperCase());
+    const av = portrait(q.name, q.color, q.kind === 'bot', 34);
     return `<div class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-p="${q.id}" style="--pc:${q.color}">
-      <div class="av ${q.kind === 'bot' ? 'bot' : ''}">${av}</div>
+      <div class="av">${av}</div>
       <div class="n">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</div>
       <div class="vp">${q.id === me ? q.vpTotal : q.vp}</div>
       <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span><span>⚔️${q.knights}</span>${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}</div>
@@ -555,7 +561,7 @@ function renderGame() {
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
   else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
-  const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${esc(e.t)}</div>`).join('');
+  const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
 
@@ -563,7 +569,6 @@ function renderGame() {
   if (!wrap || !document.querySelector('.game')) {
     $app.innerHTML = `<div class="game">
       <div class="boardwrap" id="boardwrap"><div class="players" id="players"></div><div id="zoomer"></div>
-        <div class="boardbtns"><button class="roundbtn" data-act="zoomIn">＋</button><button class="roundbtn" data-act="zoomOut">－</button><button class="roundbtn" data-act="zoomReset">⤢</button></div>
         <div id="confirm"></div><div id="banner"></div></div>
       <div class="side" id="side"></div></div>`;
     wrap = document.getElementById('zoomer');
@@ -571,12 +576,12 @@ function renderGame() {
   }
   document.getElementById('players').innerHTML = playersHtml;
   document.getElementById('side').innerHTML = `
-    <div class="topbar"><button class="btn tiny alt" data-act="menu">☰</button>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}<span class="sp"></span><span class="muted">${S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) + ' ' : ''}${netBadge} 🏁${v.options.vpToWin}</span></div>
+    <div class="topbar"><button class="btn tiny alt" data-act="menu">☰</button>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}${v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length) ? `<button class="btn tiny ${ui.mode === 'sail' ? 'gold' : 'alt'}" data-act="sail">⛵ Sail</button>` : ''}<span class="sp"></span><span class="muted">${S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) + ' ' : ''}${netBadge} 🏁${v.options.vpToWin}</span></div>
     <div class="status"><div class="dice" id="statusdice">${ui.rolling ? '' : dice}</div><div class="txt">${st}<small>${sub || ''}</small></div></div>
     <div class="hand">${RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 26)}</div><div class="nm">${RES_INFO[k].name}</div><div class="ct">${p.res[k]}</div></div>`).join('')}</div>
     <div class="actions ${v.options.voyages ? 'five' : ''}">${buildBtns}</div>
     <div class="actions2">${main}<button class="btn alt" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>⇄ Trade<small>offer / request</small></button><button class="btn alt" data-act="openCards">📜${p.dev.length ? ' ' + p.dev.length : ''}</button></div>
-    <div class="logbox" data-act="openLog">${lastLogs}</div>`;
+    <div class="logbox" data-act="openLog">${lastLogs}<span class="logmore">History ⌃</span></div>`;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
@@ -716,6 +721,8 @@ function boardTap(el) {
     if (v.phase === 'setup') return setPending({ kind: 'road', id: eid, action: { type: 'placeRoad', edge: eid }, label: 'Place your road here?' });
     if (v.phase === 'roadwork') return setPending({ kind, id: eid, action: { type: kind === 'ship' ? 'placeShip' : 'placeRoad', edge: eid }, label: `Place a free ${kind} here?` });
     if (S.ui.mode === 'road') return setPending({ kind: 'road', id: eid, action: { type: 'build', what: 'road', at: eid }, label: 'Build a road here?' });
+    if (kind === 'sailfrom') { S.ui.sailFrom = eid; sfx('tap'); return renderGame(); }
+    if (S.ui.mode === 'sail' && kind === 'ship') return setPending({ kind: 'ship', id: eid, action: { type: 'moveShip', from: S.ui.sailFrom, to: eid }, label: 'Sail this ship here?' });
     if (S.ui.mode === 'ship') return setPending({ kind: 'ship', id: eid, action: { type: 'build', what: 'ship', at: eid }, label: 'Launch a ship here?' });
   } else if (el.dataset.h !== undefined) {
     if (v.phase !== 'bandit' || v.current !== me) return;
@@ -835,7 +842,7 @@ const MODALS = {
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${n}</span><button class="btn green" data-act="goldGo" ${tot === n ? '' : 'disabled'}>Take</button></div>`;
   },
   log(v) {
-    return `<h3>Game log</h3><div class="logfull">${v.log.filter(e => !e.quiet).slice().reverse().map(e => `<div class="${e.kind || ''}">${esc(e.t)}</div>`).join('')}</div><button class="btn alt small" data-act="closeModal">Close</button>`;
+    return `<h3>Game log</h3><div class="logfull">${v.log.filter(e => !e.quiet).slice().reverse().map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('')}</div><button class="btn alt small" data-act="closeModal">Close</button>`;
   },
   cards(v) {
     const p = v.players[S.me];
@@ -954,6 +961,7 @@ const ACT = {
     }
     send(pend.action);
   },
+  sail: () => { S.ui.mode = S.ui.mode === 'sail' ? null : 'sail'; S.ui.sailFrom = null; S.ui.pending = null; renderGame(); },
   cancelPending: () => { S.ui.pending = null; renderGame(); },
   openLog: () => { S.ui.modal = 'log'; renderModal(); },
   counterOpen: () => { const o = S.view.offer; S.ui.counter = { id: o.id, give: { ...o.give }, get: { ...o.get } }; renderModal(); },
@@ -1026,7 +1034,11 @@ $modal.addEventListener('click', e => {
   if (forced === 'discard' || forced === 'over' || S.ui.modal === 'steal') return;
   ACT.closeModal();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && S.screen === 'join') ACT.join(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && S.screen === 'join') ACT.join();
+  if (e.key === 'Escape' && S.screen === 'game' && S.ui.pending) ACT.cancelPending();
+});
+document.addEventListener('contextmenu', e => { if (S.screen === 'game' && S.ui.pending) { e.preventDefault(); ACT.cancelPending(); } });
 
 // ---------------- boot ----------------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

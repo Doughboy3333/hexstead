@@ -4,11 +4,11 @@ import { PIPS } from './board.js';
 const S = 100; // unit scale (hex radius)
 const R3 = Math.sqrt(3);
 const GROUND = {
-  forest:    ['#79b552', '#4f8f3a'],
-  hills:     ['#d88a55', '#b2603a'],
-  pasture:   ['#b4dc72', '#86bf4f'],
-  fields:    ['#f0cf6a', '#d6a63a'],
-  mountains: ['#aab3a6', '#7f8b80'],
+  forest:    ['#88c45c', '#5c9c41'],
+  hills:     ['#e6995f', '#c46c3f'],
+  pasture:   ['#c4e77e', '#95cb56'],
+  fields:    ['#f8da74', '#e2b445'],
+  mountains: ['#bcc5b7', '#919d8f'],
   desert:    ['#f3e2b0', '#dfc68a'],
   gold:      ['#f0d27a', '#c99a34'],
   fog:       ['#e9eef2', '#b9c3cc'],
@@ -34,39 +34,55 @@ function shade(hex, f) {
 
 // ---------- drawn art (local coords; (0,0) is where the object stands) ----------
 const ART = {
-  tree: `<ellipse cx="2" cy="1" rx="13" ry="4" fill="rgba(0,0,0,.22)"/><rect x="-2.5" y="-7" width="5" height="8" fill="#6b4423"/>
-    <path d="M0 -24 L-15 -4 L0 -4 Z" fill="#2f7a34"/><path d="M0 -24 L15 -4 L0 -4 Z" fill="#1d5a26"/>
-    <path d="M0 -33 L-12 -15 L0 -15 Z" fill="#3a8c3c"/><path d="M0 -33 L12 -15 L0 -15 Z" fill="#22652b"/>
-    <path d="M0 -41 L-8 -26 L0 -26 Z" fill="#46a046"/><path d="M0 -41 L8 -26 L0 -26 Z" fill="#2a7232"/>`,
-  bush: `<ellipse cx="1" cy="1" rx="11" ry="3.5" fill="rgba(0,0,0,.2)"/><rect x="-2" y="-6" width="4" height="7" fill="#6b4423"/>
-    <circle cx="-5" cy="-11" r="7" fill="#3f8f3a"/><circle cx="5" cy="-12" r="7" fill="#2c7430"/><circle cx="0" cy="-18" r="7.5" fill="#4ea544"/>`,
-  sheep: `<ellipse cx="1" cy="1" rx="12" ry="3.5" fill="rgba(0,0,0,.22)"/>
-    <rect x="-7" y="-5" width="2.6" height="6" fill="#3a3530"/><rect x="4" y="-5" width="2.6" height="6" fill="#3a3530"/>
-    <g fill="#fcfbf5" stroke="#c9c3b0" stroke-width="1"><circle cx="-6" cy="-10" r="5.5"/><circle cx="0" cy="-12" r="6.5"/><circle cx="6" cy="-10" r="5.5"/><circle cx="-2" cy="-6.5" r="5.5"/><circle cx="4" cy="-6.5" r="5"/></g>
-    <ellipse cx="11" cy="-10" rx="3.6" ry="4.6" fill="#2d2a27"/><ellipse cx="9" cy="-14" rx="2.2" ry="1.2" fill="#2d2a27"/>`,
-  bale: `<ellipse cx="3" cy="1" rx="17" ry="4" fill="rgba(0,0,0,.2)"/>
-    <path d="M-13 -10 L-7 -16 L19 -16 L13 -10 Z" fill="#f8e08a"/><path d="M13 -10 L19 -16 L19 -6 L13 0 Z" fill="#b98a2c"/>
-    <rect x="-13" y="-10" width="26" height="10" fill="#e2b445"/>
-    <path d="M-9 -9 v8 M-4 -9 v8 M1 -9 v8 M6 -9 v8 M11 -9 v8" stroke="#c19232" stroke-width="1.2"/>
-    <path d="M-13 -5 H13 L19 -11" stroke="#9c6d1c" stroke-width="1.4" fill="none"/>`,
-  wheat: `<path d="M0 0 C-1 -10 -4 -16 -6 -22 M0 0 C0 -10 0 -18 0 -25 M0 0 C1 -10 4 -16 6 -22" stroke="#a87a1e" stroke-width="1.6" fill="none"/>
-    <g fill="#e6b53c" stroke="#a87a1e" stroke-width=".8"><ellipse cx="-6" cy="-24" rx="2.2" ry="5" transform="rotate(-18 -6 -24)"/><ellipse cx="0" cy="-28" rx="2.2" ry="5.5"/><ellipse cx="6" cy="-24" rx="2.2" ry="5" transform="rotate(18 6 -24)"/></g>`,
-  peak: `<ellipse cx="0" cy="1" rx="30" ry="5" fill="rgba(0,0,0,.2)"/>
-    <path d="M0 -50 L-31 0 L3 0 Z" fill="#a7adb6"/><path d="M0 -50 L3 0 L31 0 Z" fill="#6c727c"/>
-    <path d="M-12 -30 L-20 -14 L-8 -18 Z" fill="#8d939c"/><path d="M8 -24 L4 0 L18 0 Z" fill="#5d636c"/>
-    <path d="M0 -50 L-10 -34 L-5 -36 L-1 -31 L4 -36 L9 -34 Z" fill="#fbfbfb"/>`,
-  rock: `<path d="M-9 0 L-7 -7 L0 -10 L7 -6 L9 0 Z" fill="#8e949c"/><path d="M0 -10 L7 -6 L9 0 L2 0 Z" fill="#6a7078"/>`,
-  pit: `<ellipse cx="0" cy="0" rx="28" ry="14" fill="#e3a274"/><ellipse cx="0" cy="1" rx="25" ry="12" fill="#a8482a"/>
-    <ellipse cx="0" cy="3" rx="18" ry="8.5" fill="#8c3820"/><ellipse cx="0" cy="5" rx="10" ry="4.5" fill="#6c2915"/>
-    <path d="M-25 1 Q0 -16 25 1" fill="none" stroke="#c96a42" stroke-width="2"/>`,
-  bricks: `<ellipse cx="0" cy="1" rx="12" ry="3" fill="rgba(0,0,0,.2)"/>
-    <g stroke="#5a200e" stroke-width="1"><rect x="-11" y="-6" width="10" height="5" fill="#b8492a"/><rect x="0" y="-6" width="10" height="5" fill="#c4562f"/><rect x="-6" y="-11" width="10" height="5" fill="#d0643a"/></g>`,
-  tuft: `<path d="M-4 0 L-6 -6 M0 0 L0 -8 M4 0 L6 -6" stroke="#4f8a2c" stroke-width="1.8" stroke-linecap="round"/>`,
-  dune: `<path d="M-28 0 Q-10 -14 6 -4 Q16 -10 28 0 Z" fill="#e2c88a"/><path d="M-28 0 Q-10 -14 6 -4" fill="none" stroke="#f8ecc8" stroke-width="2"/>`,
-  cactus: `<ellipse cx="0" cy="1" rx="7" ry="2.5" fill="rgba(0,0,0,.2)"/><path d="M-2 0 V-18 Q0 -21 2 -18 V0 Z M2 -9 H6 V-14 M-2 -6 H-6 V-11" fill="#5d8f3e" stroke="#3f6a2a" stroke-width="2.2" stroke-linejoin="round"/>`,
+  tree: `<ellipse cx="3" cy="1" rx="13" ry="4" fill="rgba(0,30,0,.3)"/><rect x="-2.5" y="-8" width="5" height="9" fill="#5a3a1c"/>
+    <path d="M0 -26 L-16 -4 Q0 -1 16 -4 Z" fill="#1f5e27"/><path d="M0 -26 L-16 -4 Q-6 -3 0 -3 Z" fill="#2f7d36"/>
+    <path d="M0 -36 L-13 -16 Q0 -13 13 -16 Z" fill="#236a2c"/><path d="M0 -36 L-13 -16 Q-5 -14 0 -14 Z" fill="#3b913f"/>
+    <path d="M0 -46 L-9 -27 Q0 -25 9 -27 Z" fill="#2a7632"/><path d="M0 -46 L-9 -27 Q-4 -26 0 -26 Z" fill="#4eaa4a"/>
+    <path d="M-1 -44 L-5 -30" stroke="#8fd37a" stroke-width="1.2" opacity=".7"/>`,
+  bush: `<ellipse cx="2" cy="1" rx="12" ry="3.5" fill="rgba(0,30,0,.28)"/><rect x="-2" y="-7" width="4" height="8" fill="#5a3a1c"/>
+    <circle cx="-6" cy="-12" r="8" fill="#2f7d32"/><circle cx="6" cy="-13" r="8" fill="#256a2a"/><circle cx="0" cy="-20" r="8.5" fill="#46a043"/><circle cx="-3" cy="-23" r="3.5" fill="#7cc865" opacity=".7"/>`,
+  sheep: `<ellipse cx="1" cy="1.5" rx="13" ry="3.5" fill="rgba(0,30,0,.28)"/>
+    <rect x="-7" y="-5" width="2.6" height="6.5" rx="1" fill="#2e2a26"/><rect x="4" y="-5" width="2.6" height="6.5" rx="1" fill="#2e2a26"/>
+    <g fill="#fffdf6" stroke="#bdb6a2" stroke-width=".9"><circle cx="-7" cy="-10" r="5.5"/><circle cx="-1" cy="-13" r="6.5"/><circle cx="5.5" cy="-11" r="5.5"/><circle cx="-3" cy="-6.5" r="5.5"/><circle cx="3.5" cy="-6.5" r="5"/></g>
+    <circle cx="-3" cy="-14" r="3" fill="#fff" opacity=".9"/>
+    <ellipse cx="11" cy="-10" rx="3.8" ry="4.8" fill="#2a2724"/><ellipse cx="8.6" cy="-14" rx="2.4" ry="1.2" fill="#2a2724"/><circle cx="12" cy="-11" r=".9" fill="#fff"/>`,
+  bale: `<ellipse cx="4" cy="1.5" rx="18" ry="4.5" fill="rgba(60,30,0,.28)"/>
+    <path d="M-14 -11 L-7 -18 L20 -18 L13 -11 Z" fill="#fbe596"/><path d="M13 -11 L20 -18 L20 -7 L13 0 Z" fill="#b5862a"/>
+    <rect x="-14" y="-11" width="27" height="11" fill="#e8b947"/>
+    <path d="M-11 -10 v9 M-7 -10 v9 M-3 -10 v9 M1 -10 v9 M5 -10 v9 M9 -10 v9" stroke="#c99a33" stroke-width="1.1"/>
+    <path d="M-5 -18 L-12 -11 M4 -18 L-3 -11 M13 -18 L6 -11" stroke="#e6c46a" stroke-width="1"/>
+    <path d="M-14 -5.5 H13 L20 -12.5" stroke="#8f5f14" stroke-width="1.6" fill="none"/>`,
+  wheat: `<path d="M0 0 C-1 -10 -4 -16 -6 -22 M0 0 C0 -10 0 -18 0 -26 M0 0 C1 -10 4 -16 6 -22 M0 0 C-2 -8 -8 -12 -10 -16 M0 0 C2 -8 8 -12 10 -16" stroke="#a87a1e" stroke-width="1.5" fill="none"/>
+    <g fill="#f0c246" stroke="#a87a1e" stroke-width=".7"><ellipse cx="-6" cy="-24" rx="2.2" ry="5" transform="rotate(-18 -6 -24)"/><ellipse cx="0" cy="-29" rx="2.3" ry="5.5"/><ellipse cx="6" cy="-24" rx="2.2" ry="5" transform="rotate(18 6 -24)"/><ellipse cx="-10" cy="-18" rx="2" ry="4.5" transform="rotate(-35 -10 -18)"/><ellipse cx="10" cy="-18" rx="2" ry="4.5" transform="rotate(35 10 -18)"/></g>`,
+  peak: `<ellipse cx="0" cy="2" rx="34" ry="6" fill="rgba(0,0,0,.22)"/>
+    <path d="M0 -56 L-36 0 L4 0 Z" fill="#b3b9c1"/><path d="M0 -56 L4 0 L36 0 Z" fill="#6b717b"/>
+    <path d="M-14 -34 L-24 -14 L-9 -20 L-15 -6 L-4 -12 Z" fill="#949aa3"/><path d="M8 -30 L4 -10 L14 -4 L20 0 L28 0 Z" fill="#585e67"/>
+    <path d="M0 -56 L-12 -38 L-6 -40 L-2 -34 L3 -40 L10 -37 Z" fill="#fdfdfd"/><path d="M0 -56 L3 -40 L10 -37 Z" fill="#dfe3e8"/>
+    <path d="M-30 0 Q-20 -6 -10 0 Z M10 0 Q22 -7 34 0 Z" fill="#7d8a76"/>`,
+  peak2: `<path d="M0 -40 L-28 0 L4 0 Z" fill="#a3a9b2"/><path d="M0 -40 L4 0 L28 0 Z" fill="#62686f"/><path d="M0 -40 L-8 -28 L-3 -29 L1 -25 L6 -28 Z" fill="#fafafa"/>`,
+  rock: `<ellipse cx="1" cy="1" rx="10" ry="2.5" fill="rgba(0,0,0,.2)"/><path d="M-9 0 L-7 -7 L0 -10 L7 -6 L9 0 Z" fill="#9aa0a8"/><path d="M0 -10 L7 -6 L9 0 L2 0 Z" fill="#6a7078"/><path d="M-6 -6 L-1 -8.5" stroke="#d6dade" stroke-width="1.3"/>`,
+  pit: `<ellipse cx="0" cy="0" rx="34" ry="17" fill="#eab084"/><ellipse cx="0" cy="1" rx="31" ry="15" fill="#b4532f"/>
+    <ellipse cx="0" cy="3" rx="24" ry="11" fill="#cf6d42"/><ellipse cx="0" cy="4" rx="22" ry="10" fill="#9a4024"/>
+    <ellipse cx="0" cy="6" rx="15" ry="6.5" fill="#b85a35"/><ellipse cx="0" cy="7" rx="13" ry="5.5" fill="#7e2f18"/>
+    <ellipse cx="0" cy="8.5" rx="6" ry="2.4" fill="#5c1f0e"/>
+    <path d="M-31 1 Q0 -20 31 1" fill="none" stroke="#f0bd93" stroke-width="2"/>
+    <g fill="#6e4a2a"><rect x="14" y="-12" width="12" height="3" rx="1.5" transform="rotate(-12 14 -12)"/><rect x="17" y="-8" width="11" height="3" rx="1.5" transform="rotate(-12 17 -8)"/></g>`,
+  bricks: `<ellipse cx="0" cy="1" rx="13" ry="3" fill="rgba(0,0,0,.22)"/>
+    <g stroke="#5a200e" stroke-width="1"><rect x="-12" y="-6" width="11" height="5.5" fill="#b8492a"/><rect x="0" y="-6" width="11" height="5.5" fill="#c4562f"/><rect x="-6" y="-11.5" width="11" height="5.5" fill="#d8693d"/></g>
+    <path d="M-12 -6 h23 M-6 -11.5 h11" stroke="#f2a07a" stroke-width="1"/>`,
+  log: `<ellipse cx="0" cy="1" rx="13" ry="2.5" fill="rgba(0,0,0,.2)"/><rect x="-12" y="-6" width="22" height="6" rx="3" fill="#8a5a2f" stroke="#4a2c12" stroke-width="1"/><ellipse cx="10" cy="-3" rx="2.5" ry="3" fill="#e2bd86" stroke="#4a2c12" stroke-width="1"/>`,
+  tuft: `<path d="M-4 0 L-7 -7 M-1 0 L-2 -9 M2 0 L3 -9 M5 0 L8 -6" stroke="#3f7e25" stroke-width="1.6" stroke-linecap="round"/><path d="M-1 0 L-2 -9" stroke="#8fcf5a" stroke-width="1" stroke-linecap="round"/>`,
+  flower: `<circle cx="0" cy="-2" r="2" fill="#fff8d8"/><circle cx="5" cy="0" r="1.7" fill="#ffe36b"/><circle cx="-4" cy="1" r="1.6" fill="#f9f1ff"/>`,
+  patch: `<ellipse cx="0" cy="0" rx="26" ry="11" fill="rgba(255,255,220,.18)"/>`,
+  dune: `<path d="M-34 0 Q-12 -16 6 -5 Q18 -12 34 0 Z" fill="#e3c88a"/><path d="M-34 0 Q-12 -16 6 -5" fill="none" stroke="#fbf0cf" stroke-width="2.2"/><path d="M-20 -2 Q-8 -8 2 -3 M8 -3 Q16 -7 24 -2" stroke="#cfae6a" stroke-width="1.2" fill="none"/>`,
+  cactus: `<ellipse cx="1" cy="1" rx="8" ry="2.5" fill="rgba(0,0,0,.22)"/><path d="M-2.5 0 V-20 Q0 -23 2.5 -20 V0 Z M2.5 -10 H7 V-16 M-2.5 -7 H-7 V-12" fill="#5d8f3e" stroke="#3f6a2a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`,
   nugget: `<path d="M-8 0 L-6 -7 L1 -10 L8 -5 L7 0 Z" fill="#ffd84a" stroke="#946a00" stroke-width="1.4"/><path d="M-4 -6 L0 -8" stroke="#fff6c0" stroke-width="2" stroke-linecap="round"/>`,
   sparkle: `<path d="M0 -8 L1.6 -1.6 L8 0 L1.6 1.6 L0 8 L-1.6 1.6 L-8 0 L-1.6 -1.6 Z" fill="#fffbe0"/>`,
-  cloud: `<g fill="rgba(255,255,255,.85)"><circle cx="-10" cy="-4" r="9"/><circle cx="2" cy="-9" r="11"/><circle cx="13" cy="-3" r="8"/><rect x="-18" y="-4" width="38" height="8" rx="4"/></g>`,
+  cloud: `<g fill="rgba(255,255,255,.92)"><circle cx="-12" cy="-4" r="10"/><circle cx="2" cy="-10" r="13"/><circle cx="15" cy="-3" r="9"/><rect x="-22" y="-4" width="46" height="9" rx="4.5"/></g><path d="M-20 4 H22" stroke="rgba(150,165,180,.5)" stroke-width="2"/>`,
+  palm: `<ellipse cx="6" cy="2" rx="16" ry="4" fill="rgba(0,0,0,.2)"/><path d="M0 0 Q2 -24 10 -44" stroke="#7a5230" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M0 0 Q2 -24 10 -44" stroke="#a87444" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+    <g fill="#2f8a3a"><path d="M10 -44 Q-8 -50 -18 -38 Q-4 -44 10 -42 Z"/><path d="M10 -44 Q28 -52 36 -38 Q22 -45 10 -42 Z"/><path d="M10 -44 Q0 -62 -10 -62 Q2 -54 9 -44 Z"/><path d="M10 -44 Q22 -62 32 -58 Q20 -54 11 -44 Z"/><path d="M10 -44 Q6 -32 -4 -24 Q8 -34 11 -43 Z"/></g>
+    <g fill="#4cae4a"><path d="M10 -44 Q-6 -48 -14 -40 Q-2 -45 10 -43 Z"/><path d="M10 -44 Q24 -50 32 -40 Q20 -46 10 -43 Z"/></g>`,
+  boatdeco: `<ellipse cx="0" cy="2" rx="18" ry="3.5" fill="rgba(10,40,70,.35)"/><path d="M-16 -2 L16 -2 L11 5 L-11 5 Z" fill="#8a5a2f" stroke="#2a1608" stroke-width="1.4"/><path d="M0 -2 L0 -26" stroke="#4a2e16" stroke-width="2"/><path d="M2 -24 Q14 -14 11 -4 L2 -4 Z" fill="#fbf6e8" stroke="#2a1608" stroke-width="1.2"/>`,
 };
 
 // Small resource icons (box -20..20), shared by harbors and the UI.
@@ -139,6 +155,27 @@ function banditSvg(x, y) {
 }
 const raiderSvg = (x, y) => `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
 
+// ---------- paper/ground texture (made once, in the browser) ----------
+let TEX = null;
+function texture() {
+  if (TEX !== null) return TEX;
+  TEX = '';
+  try {
+    const n = 160, c = document.createElement('canvas'); c.width = c.height = n;
+    const x = c.getContext('2d');
+    const small = document.createElement('canvas'); small.width = small.height = 20;
+    const sx = small.getContext('2d'), id = sx.createImageData(20, 20);
+    for (let i = 0; i < id.data.length; i += 4) { const v = 90 + Math.random() * 80; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+    sx.putImageData(id, 0, 0);
+    x.imageSmoothingEnabled = true; x.drawImage(small, 0, 0, n, n);
+    const fine = x.getImageData(0, 0, n, n);
+    for (let i = 0; i < fine.data.length; i += 4) { const d = (Math.random() - 0.5) * 70; fine.data[i] += d; fine.data[i + 1] += d; fine.data[i + 2] += d; }
+    x.putImageData(fine, 0, 0);
+    TEX = c.toDataURL('image/png');
+  } catch (e) { TEX = ''; }
+  return TEX;
+}
+
 // ---------- defs ----------
 const FR = 'filterUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000"';
 function defs() {
@@ -146,7 +183,11 @@ function defs() {
   ${Object.entries(GROUND).map(([k, c]) => `<radialGradient id="g-${k}" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></radialGradient>`).join('')}
   <radialGradient id="g-token" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecdcb4"/></radialGradient>
   ${Object.entries(ART).map(([k, v]) => `<g id="a-${k}">${v}</g>`).join('')}
-  <clipPath id="hexclip"><polygon points="${hexPoints(0, 0, S * 0.94)}"/></clipPath>
+  <clipPath id="hexclip"><polygon points="${hexPoints(0, 0, S * 0.995)}"/></clipPath>
+  <linearGradient id="bevel" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="rgba(255,255,230,.55)"/><stop offset=".45" stop-color="rgba(255,255,230,0)"/><stop offset=".6" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(40,25,5,.3)"/></linearGradient>
+  <radialGradient id="g-sea-deep" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#2a8fbf"/><stop offset="1" stop-color="#11507f"/></radialGradient>
+  <pattern id="p-wave" width="120" height="70" patternUnits="userSpaceOnUse"><path d="M6 20 q14 -8 28 0 M64 52 q14 -8 28 0 M90 14 q10 -6 20 0 M24 58 q10 -6 20 0" fill="none" stroke="rgba(220,245,255,.16)" stroke-width="2.5" stroke-linecap="round"/></pattern>
+  ${texture() ? `<pattern id="p-tex" width="160" height="160" patternUnits="userSpaceOnUse"><image href="${texture()}" width="160" height="160"/></pattern>` : ''}
   <filter id="f-shadow" ${FR}><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-opacity=".5"/></filter>
   <filter id="f-soft" ${FR}><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-opacity=".45"/></filter>
 </defs>`;
@@ -159,9 +200,9 @@ function slots(seed, n, minD, inner = 0.47, outer = 0.74) {
   const r = rng(seed), pts = [];
   for (let tries = 0; tries < 400 && pts.length < n; tries++) {
     const a = r() * Math.PI * 2, d = inner + (outer - inner) * Math.sqrt(r());
-    const x = Math.cos(a) * d, y = Math.sin(a) * d * 1.02 + 0.06;
-    if (Math.abs(x) > 0.8 || Math.abs(y) > 0.78) continue;
-    if (Math.abs(x) * 0.5 + Math.abs(y) * 0.866 > 0.76) continue; // keep inside the hex
+    const x = Math.cos(a) * d, y = Math.sin(a) * d * 1.02 + 0.04;
+    if (Math.abs(x) > 0.86 || Math.abs(y) > 0.95) continue;
+    if (Math.abs(x) * 0.5 + Math.abs(y) * 0.866 > 0.86) continue; // keep inside the hex
     if (pts.some(p => Math.hypot(p[0] - x, p[1] - y) < minD)) continue;
     pts.push([x, y, r()]);
   }
@@ -170,36 +211,43 @@ function slots(seed, n, minD, inner = 0.47, outer = 0.74) {
 function decoration(terrain, seed) {
   const key = terrain + seed + (FLAT ? 'f' : '');
   if (decoCache.has(key)) return decoCache.get(key);
-  const use = (id, x, y, s = 1, flip = false) => `<use href="#a-${id}" transform="translate(${(x * S).toFixed(1)} ${(y * S).toFixed(1)}) scale(${flip ? -s * 1.35 : s * 1.35} ${s * 1.35})"/>`;
+  const use = (id, x, y, s = 1, flip = false) => `<use href="#a-${id}" transform="translate(${(x * S).toFixed(1)} ${(y * S).toFixed(1)}) scale(${flip ? -s : s} ${s})"/>`;
+  const r = rng(seed * 7 + 3);
   let o = '';
   if (terrain === 'forest') {
-    for (const [x, y, q] of slots(seed, 12, 0.22, 0.44, 0.84)) o += use(q < 0.18 ? 'bush' : 'tree', x, y + 0.08, 0.8 + q * 0.3, q > 0.5);
+    for (const [x, y] of slots(seed + 11, 5, 0.3, 0.3, 0.9)) o += use('patch', x, y, 1.1);
+    for (const [x, y, q] of slots(seed, 24, 0.155, 0.4, 0.98)) o += use(q < 0.15 ? 'bush' : 'tree', x, y + 0.1, 0.78 + q * 0.32, q > 0.5);
   } else if (terrain === 'pasture') {
-    for (const [x, y] of slots(seed + 7, 7, 0.18, 0.42, 0.8)) o += use('tuft', x, y, 1);
-    for (const [x, y, q] of slots(seed, 4, 0.36, 0.5, 0.74)) o += use('sheep', x, y + 0.06, 1 + q * 0.2, q > 0.5);
-    o += use('bush', -0.6, -0.28, 0.7);
+    for (const [x, y] of slots(seed + 11, 5, 0.35, 0.2, 0.9)) o += use('patch', x, y, 1.2);
+    for (const [x, y] of slots(seed + 7, 14, 0.14, 0.38, 0.95)) o += use(r() < 0.3 ? 'flower' : 'tuft', x, y, 1.1);
+    o += use('bush', -0.62, -0.3, 0.85) + use('bush', 0.66, 0.42, 0.75, true);
+    for (const [x, y, q] of slots(seed, 5, 0.3, 0.46, 0.8)) o += use('sheep', x, y + 0.08, 1.05 + q * 0.25, q > 0.5);
   } else if (terrain === 'fields') {
-    for (const [x, y, q] of slots(seed, 5, 0.38, 0.5, 0.76)) o += q < 0.3 ? use('wheat', x, y + 0.1, 1.1, q > 0.15) : use('bale', x - 0.05, y + 0.08, 0.9 + q * 0.2, q > 0.7);
+    // crop rows
+    for (let i = -6; i <= 6; i++) o += `<path d="M${-1.1 * S} ${(i * 0.17 - 0.3) * S} L${1.1 * S} ${(i * 0.17 + 0.25) * S}" stroke="rgba(150,100,10,.25)" stroke-width="5"/><path d="M${-1.1 * S} ${(i * 0.17 - 0.33) * S} L${1.1 * S} ${(i * 0.17 + 0.22) * S}" stroke="rgba(255,240,170,.3)" stroke-width="2"/>`;
+    for (const [x, y, q] of slots(seed, 7, 0.32, 0.46, 0.9)) o += q < 0.3 ? use('wheat', x, y + 0.12, 1.2, q > 0.15) : use('bale', x - 0.06, y + 0.1, 1.05 + q * 0.25, q > 0.75);
   } else if (terrain === 'mountains') {
-    const sp = slots(seed, 3, 0.55, 0.5, 0.72);
-    for (const [x, y, q] of sp) o += use('peak', x, y + 0.16, 0.8 + q * 0.25, q > 0.5);
-    for (const [x, y] of slots(seed + 3, 2, 0.3, 0.5, 0.78)) o += use('rock', x, y + 0.1, 0.8);
+    o += use('peak2', -0.55, -0.35, 1.3) + use('peak2', 0.6, -0.3, 1.2, true);
+    const sp = slots(seed, 4, 0.5, 0.5, 0.8);
+    for (const [x, y, q] of sp) o += use('peak', x, y + 0.18, 0.95 + q * 0.3, q > 0.5);
+    for (const [x, y] of slots(seed + 3, 4, 0.25, 0.45, 0.95)) o += use('rock', x, y + 0.1, 1);
   } else if (terrain === 'hills') {
-    const sp = slots(seed, 2, 0.6, 0.5, 0.66);
-    for (const [x, y, q] of sp) o += use('pit', x, y, 0.75 + q * 0.15);
-    for (const [x, y] of slots(seed + 5, 2, 0.35, 0.5, 0.78)) o += use('bricks', x, y + 0.08, 0.9);
-    for (const [x, y] of slots(seed + 9, 3, 0.3, 0.45, 0.8)) o += use('tuft', x, y, 1);
+    for (const [x, y] of slots(seed + 9, 8, 0.2, 0.42, 0.95)) o += use('tuft', x, y, 1);
+    const sp = slots(seed, 2, 0.75, 0.52, 0.66);
+    for (const [x, y, q] of sp) o += use('pit', x, y + 0.04, 0.95 + q * 0.15);
+    for (const [x, y, q] of slots(seed + 5, 3, 0.35, 0.5, 0.9)) o += use(q < 0.4 ? 'log' : 'bricks', x, y + 0.08, 1.1);
   } else if (terrain === 'desert') {
-    for (const [x, y, q] of slots(seed, 3, 0.5, 0.35, 0.7)) o += use('dune', x, y + 0.1, 0.9 + q * 0.3, q > 0.5);
-    for (const [x, y] of slots(seed + 4, 2, 0.5, 0.45, 0.72)) o += use('cactus', x, y + 0.08, 0.9);
-    for (const [x, y] of slots(seed + 8, 2, 0.4, 0.45, 0.78)) o += use('rock', x, y + 0.06, 0.8);
+    for (const [x, y, q] of slots(seed, 5, 0.42, 0.2, 0.9)) o += use('dune', x, y + 0.1, 1 + q * 0.4, q > 0.5);
+    for (const [x, y] of slots(seed + 4, 2, 0.5, 0.45, 0.8)) o += use('cactus', x, y + 0.08, 1.2);
+    for (const [x, y] of slots(seed + 8, 3, 0.4, 0.45, 0.9)) o += use('rock', x, y + 0.06, 0.8);
   } else if (terrain === 'gold') {
-    o += `<path d="M${-0.8 * S} ${-0.15 * S} C ${-0.3 * S} ${-0.5 * S}, ${-0.1 * S} ${0.45 * S}, ${0.75 * S} ${0.2 * S}" stroke="#4aa7d8" stroke-width="13" fill="none" stroke-linecap="round" opacity=".9"/>
-      <path d="M${-0.8 * S} ${-0.15 * S} C ${-0.3 * S} ${-0.5 * S}, ${-0.1 * S} ${0.45 * S}, ${0.75 * S} ${0.2 * S}" stroke="#bfe8ff" stroke-width="3" fill="none" stroke-dasharray="8 10"/>`;
-    for (const [x, y, q] of slots(seed, 5, 0.28, 0.45, 0.76)) o += use('nugget', x, y, 0.9 + q * 0.4, q > 0.5);
-    for (const [x, y] of slots(seed + 2, 4, 0.3, 0.42, 0.8)) o += use('sparkle', x, y - 0.1, 0.9);
+    o += `<path d="M${-1 * S} ${-0.2 * S} C ${-0.3 * S} ${-0.55 * S}, ${-0.1 * S} ${0.5 * S}, ${1 * S} ${0.22 * S}" stroke="#2f8fc4" stroke-width="18" fill="none" stroke-linecap="round"/>
+      <path d="M${-1 * S} ${-0.2 * S} C ${-0.3 * S} ${-0.55 * S}, ${-0.1 * S} ${0.5 * S}, ${1 * S} ${0.22 * S}" stroke="#7fd0f5" stroke-width="9" fill="none"/>
+      <path d="M${-1 * S} ${-0.2 * S} C ${-0.3 * S} ${-0.55 * S}, ${-0.1 * S} ${0.5 * S}, ${1 * S} ${0.22 * S}" stroke="#e8f8ff" stroke-width="2" fill="none" stroke-dasharray="6 12"/>`;
+    for (const [x, y, q] of slots(seed, 7, 0.24, 0.45, 0.9)) o += use('nugget', x, y, 1.1 + q * 0.6, q > 0.5);
+    for (const [x, y] of slots(seed + 2, 5, 0.3, 0.42, 0.9)) o += use('sparkle', x, y - 0.1, 1);
   } else if (terrain === 'fog') {
-    for (const [x, y, q] of slots(seed, 4, 0.45, 0.3, 0.7)) o += use('cloud', x, y, 0.95 + q * 0.4, q > 0.5);
+    for (const [x, y, q] of slots(seed, 6, 0.36, 0.1, 0.9)) o += use('cloud', x, y, 1 + q * 0.5, q > 0.5);
   }
   decoCache.set(key, o);
   return o;
@@ -231,6 +279,28 @@ function fitBox(bb, fit) {
   return [bb.x - (fit.L + (fw - bb.w * s) / 2) / s, bb.y - (fit.T + (fh - bb.h * s) / 2) / s, fit.W / s, fit.H / s];
 }
 
+// distant coastline with palms in the bottom corners of the screen
+function scenery(vb, b) {
+  const L = Math.min(vb[2], vb[3]) * 0.27;
+  const shape = `M${-0.3 * L} ${0.3 * L} L${-0.3 * L} ${-1.05 * L} Q${0.05 * L} ${-1.0 * L} ${0.22 * L} ${-0.72 * L} Q${0.32 * L} ${-0.48 * L} ${0.62 * L} ${-0.36 * L} Q${0.98 * L} ${-0.22 * L} ${1.12 * L} ${0.02 * L} L${1.3 * L} ${0.3 * L} Z`;
+  const coast = (cx, cy, flip) => {
+    const u = (id, x, y, sc, f = false) => `<use href="#a-${id}" transform="translate(${(x * L).toFixed(1)} ${(y * L).toFixed(1)}) scale(${(f ? -1 : 1) * sc} ${sc})"/>`;
+    let o = `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none">`;
+    o += `<path d="${shape}" fill="#2fa3c4" stroke="#2fa3c4" stroke-width="${L * 0.34}" stroke-linejoin="round" opacity=".28"/>`;
+    o += `<path d="${shape}" fill="#7fd6e2" stroke="#7fd6e2" stroke-width="${L * 0.16}" stroke-linejoin="round" opacity=".55"/>`;
+    o += `<path d="${shape}" fill="none" stroke="#f4fbff" stroke-width="5" stroke-dasharray="16 10" stroke-linejoin="round" transform="translate(0 0)" opacity=".7" style="transform:scale(1.04);transform-box:fill-box;transform-origin:center"/>`;
+    o += `<path d="${shape}" fill="#e7cf92" stroke="#e7cf92" stroke-width="${L * 0.09}" stroke-linejoin="round"/>`;
+    o += `<path d="${shape}" fill="#5c9c45" transform="translate(${-0.06 * L} ${0.07 * L})"/>`;
+    o += `<path d="${shape}" fill="#4a8a3a" transform="translate(${-0.14 * L} ${0.16 * L})"/>`;
+    o += u('palm', 0.5, -0.33, L / 120) + u('palm', 0.78, -0.18, L / 140, true) + u('palm', 0.12, -0.78, L / 130);
+    o += u('rock', 0.98, -0.02, L / 70) + u('rock', 0.3, -0.55, L / 90) + u('bush', -0.05, -0.55, L / 80) + u('bush', 0.25, -0.25, L / 70) + u('tree', -0.15, -0.3, L / 75) + u('tree', 0.05, -0.12, L / 70);
+    return o + `</g>`;
+  };
+  const deco = (x, y, sc) => `<use href="#a-boatdeco" transform="translate(${x} ${y}) scale(${sc})" pointer-events="none"/>`;
+  return coast(vb[0], vb[1] + vb[3], false) + coast(vb[0] + vb[2], vb[1] + vb[3], true)
+    + deco(vb[0] + vb[2] * 0.62, vb[1] + vb[3] * 0.96, L / 260);
+}
+
 // faint hex grid over the open ocean
 function oceanGrid(b, vb) {
   const h0 = b.hexes[0];
@@ -257,11 +327,16 @@ export function renderBoard(view, ui) {
   const pend = ui.pending;
   const vbs = vb.map(n => n.toFixed(1)).join(' ');
   let out = `<svg class="board" viewBox="${vbs}" data-vb="${vbs}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defs()}<g>`;
+  out += `<rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#p-wave)" pointer-events="none"/>`;
+  out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
+  out += scenery(vb, b);
   out += oceanGrid(b, vb);
   const land = b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog');
-  // shallows and beach under each island
-  const under = (r, fill, sw, op = 1) => `<g opacity="${op}" pointer-events="none">${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('')}</g>`;
-  out += under(1.42, '#3d9fc0', 34, 0.35) + under(1.26, '#56b8cf', 26, 0.55) + under(1.12, '#ecd59a', 22) + under(1.04, '#f6e7b8', 8);
+  // shallows, surf and beach under each island
+  const under = (r, fill, sw, op = 1, extra = '') => `<g opacity="${op}" pointer-events="none" ${extra}>${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('')}</g>`;
+  out += under(1.5, '#2fa3c4', 40, 0.25) + under(1.34, '#45b9d2', 32, 0.4) + under(1.2, '#7fd6e2', 24, 0.55);
+  out += `<g pointer-events="none" opacity=".75">${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.2)}" fill="none" stroke="#f4fbff" stroke-width="5" stroke-dasharray="14 9" stroke-linejoin="round"/>`).join('')}</g>`;
+  out += under(1.14, '#d9bd7c', 20) + under(1.09, '#efd99c', 14) + under(1.03, '#f7e8bd', 6);
   // harbors: wooden piers plus a marker
   for (const hb of b.harbors) {
     const e = b.edges[hb.edge];
@@ -286,10 +361,21 @@ export function renderBoard(view, ui) {
     if (t === 'sea') {
       out += `<polygon points="${hexPoints(x, y, S)}" fill="rgba(255,255,255,0.001)" stroke="rgba(190,225,255,.13)" stroke-width="2.5"/>`;
     } else {
-      out += `<polygon points="${hexPoints(x, y, S * 0.97)}" fill="url(#g-${t})" stroke="#f3e2b0" stroke-width="7" stroke-linejoin="round"/>`;
-      out += `<polygon points="${hexPoints(x, y, S * 0.97)}" fill="none" stroke="rgba(90,60,25,.55)" stroke-width="1.5" pointer-events="none"/>`;
+      out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
       out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip)" pointer-events="none">${decoration(t, h.id * 31 + 7)}</g>`;
+      out += `<polygon points="${hexPoints(x, y, S * 0.955)}" fill="none" stroke="url(#bevel)" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>`;
+      out += `<polygon points="${hexPoints(x, y, S)}" fill="none" stroke="rgba(60,40,15,.28)" stroke-width="1.6" pointer-events="none"/>`;
     }
+    out += `</g>`;
+  }
+  // one soft texture pass over all land
+  if (texture()) out += `<g clip-path="url(#landclip)" pointer-events="none"><rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#p-tex)" opacity=".13" style="mix-blend-mode:overlay"/></g>`;
+  for (const h of b.hexes) {
+    const x = h.x * S, y = h.y * S, t = h.terrain;
+    const sel = ui.hexTargets && ui.hexTargets.has(h.id);
+    const hot = ui.hotHexes && ui.hotHexes.has(h.id);
+    if (!hot && !sel && !h.token && t !== 'fog') continue;
+    out += `<g pointer-events="none">`;
     if (hot) out += `<polygon class="hotglow" points="${hexPoints(x, y, S * 0.9)}" fill="rgba(255,240,150,.3)" stroke="#ffe066" stroke-width="7" pointer-events="none"/>`;
     if (t === 'fog') out += `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="50" font-weight="900" font-family="Georgia,serif" fill="rgba(70,85,100,.7)" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">?</text>`;
     if (h.token) {
@@ -335,6 +421,8 @@ export function renderBoard(view, ui) {
   };
   if (ui.edgeTargets) targetDots(ui.edgeTargets, 'road');
   if (ui.shipTargets) targetDots(ui.shipTargets, 'ship');
+  if (ui.sailFrom) for (const eid of ui.sailFrom) { const sg = seg(eid); out += `<circle class="spot" cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="rgba(143,214,255,.25)" stroke="#bfe9ff" stroke-width="4" stroke-dasharray="8 6" pointer-events="none"/><circle data-e="${eid}" data-k="sailfrom" cx="${sg.mx}" cy="${sg.my}" r="34" fill="transparent"/>`; }
+  if (ui.sailFromSel != null) { const sg = seg(ui.sailFromSel); out += `<circle cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="none" stroke="#ffe066" stroke-width="5" pointer-events="none"/>`; }
   // buildings, drawn top to bottom so nearer ones overlap
   const blds = Object.entries(view.buildings).map(([vid, bd]) => [+vid, bd]).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
   for (const [vid, bd] of blds) {
@@ -351,7 +439,8 @@ export function renderBoard(view, ui) {
     if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town')) continue;
     const v = b.vertices[vid];
     out += `<circle data-v="${vid}" cx="${v.x * S}" cy="${v.y * S}" r="34" fill="transparent"/>`;
-    out += `<circle class="spot" cx="${v.x * S}" cy="${v.y * S}" r="14" fill="rgba(255,230,100,.9)" stroke="#4a2e16" stroke-width="3" pointer-events="none"/>`;
+    out += `<circle class="spot" cx="${v.x * S}" cy="${v.y * S}" r="10" fill="rgba(255,240,170,.85)" stroke="rgba(74,46,22,.8)" stroke-width="2.5" pointer-events="none"/>`;
+    if (v.harbor) out += `<text x="${v.x * S}" y="${v.y * S - 16}" text-anchor="middle" font-size="15" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="3.5" paint-order="stroke" pointer-events="none">${v.harbor === 'any' ? '3:1' : '2:1'}</text>`;
   }
   // bandit, raider, and a ghost of where you're moving them
   const bh = b.hexes[view.bandit];
@@ -372,4 +461,49 @@ export function hexCenterOnScreen(hexId) {
   if (!g) return null;
   const r = g.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+// ---------- character portraits for the player cards ----------
+const PEOPLE = {
+  jake: { skin: '#f1c7a1', hair: 'short', hc: '#6b4423' },
+  shay: { skin: '#f3cfb0', hair: 'long', hc: '#3a2416' },
+  barley: { skin: '#e8b98f', hair: 'short', hc: '#c9a04a', hat: 'straw', beard: true },
+  juniper: { skin: '#d9a07a', hair: 'bun', hc: '#7a3b1e', acc: 'flower' },
+  copper: { skin: '#c98d68', hair: 'curly', hc: '#b5582a', acc: 'goggles' },
+  thistle: { skin: '#f0c4a4', hair: 'short', hc: '#4a3a5a', hat: 'beanie' },
+  marlow: { skin: '#a8724f', hair: 'short', hc: '#2a2420', hat: 'captain', beard: true },
+  bramble: { skin: '#eebd96', hair: 'long', hc: '#8a5a2a', acc: 'flower' },
+  rowan: { skin: '#8d5a3c', hair: 'curly', hc: '#1e1612' },
+  clover: { skin: '#f4d2b6', hair: 'bun', hc: '#d8b060', acc: 'flower' },
+};
+export function portrait(name, color = '#888', bot = false, size = 32) {
+  const key = String(name || '').toLowerCase();
+  let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const p = PEOPLE[key] || { skin: ['#f1c7a1', '#d9a07a', '#a8724f', '#8d5a3c', '#f4d2b6'][h % 5], hair: ['short', 'long', 'curly', 'bun'][(h >> 3) % 4], hc: ['#3a2416', '#6b4423', '#c9a04a', '#1e1612', '#b5582a'][(h >> 5) % 5] };
+  const bg = shade(color, 0.35);
+  let back = '', front = '';
+  if (p.hair === 'long') back = `<path d="M-13 -2 Q-15 -16 0 -17 Q15 -16 13 -2 L14 13 L-14 13 Z" fill="${p.hc}"/>`;
+  if (p.hair === 'bun') back = `<circle cx="0" cy="-15" r="5.5" fill="${p.hc}"/>`;
+  if (p.hair === 'short') front = `<path d="M-10 -5 Q-11 -15 0 -15 Q11 -15 10 -5 Q6 -10 0 -10 Q-5 -10 -10 -5 Z" fill="${p.hc}"/>`;
+  if (p.hair === 'long' || p.hair === 'bun') front = `<path d="M-10 -4 Q-10 -14 0 -14 Q10 -14 10 -4 Q4 -9 -2 -8 Q-7 -8 -10 -4 Z" fill="${p.hc}"/>`;
+  if (p.hair === 'curly') front = `<g fill="${p.hc}"><circle cx="-7" cy="-9" r="4.5"/><circle cx="-2" cy="-12" r="4.5"/><circle cx="4" cy="-12" r="4.5"/><circle cx="8" cy="-8" r="4"/></g>`;
+  let extra = '';
+  if (p.beard) extra += `<path d="M-8 3 Q0 13 8 3 Q4 6 0 6 Q-4 6 -8 3 Z" fill="${p.hc}"/>`;
+  if (p.hat === 'straw') extra += `<ellipse cx="0" cy="-10" rx="16" ry="4" fill="#e9c46a" stroke="#9c7a2a" stroke-width="1"/><path d="M-8 -10 Q-8 -20 0 -20 Q8 -20 8 -10 Z" fill="#f2d27e" stroke="#9c7a2a" stroke-width="1"/><path d="M-8 -12 H8" stroke="#b8442c" stroke-width="2"/>`;
+  if (p.hat === 'beanie') extra += `<path d="M-10 -7 Q-10 -19 0 -19 Q10 -19 10 -7 Z" fill="#6a4c9c"/><rect x="-11" y="-9" width="22" height="4" rx="2" fill="#8a6cc0"/><circle cx="0" cy="-20" r="2.5" fill="#c9b6ea"/>`;
+  if (p.hat === 'captain') extra += `<path d="M-12 -8 Q-12 -18 0 -18 Q12 -18 12 -8 Z" fill="#20314f"/><rect x="-13" y="-9" width="26" height="3.5" rx="1.5" fill="#111a2c"/><circle cx="0" cy="-13" r="2" fill="#e8c34a"/>`;
+  if (p.acc === 'flower') extra += `<g transform="translate(8 -10)"><circle r="2.2" fill="#ff8fb0"/><circle cx="2.5" cy="1" r="2.2" fill="#ff8fb0"/><circle cx="-1" cy="2.5" r="2.2" fill="#ff8fb0"/><circle cx="0.6" cy="1.1" r="1.3" fill="#ffe36b"/></g>`;
+  const eyes = p.acc === 'goggles'
+    ? `<g stroke="#4a3a2a" stroke-width="1.4"><circle cx="-4" cy="-2" r="3.2" fill="#9fd8ef"/><circle cx="4" cy="-2" r="3.2" fill="#9fd8ef"/></g><path d="M-10 -3 H-7 M7 -3 H10" stroke="#4a3a2a" stroke-width="1.4"/>`
+    : `<circle cx="-4" cy="-2" r="1.4" fill="#2a1a10"/><circle cx="4" cy="-2" r="1.4" fill="#2a1a10"/>`;
+  const badge = bot ? `<g transform="translate(12 12)"><circle r="6" fill="#e9f2fb" stroke="#2a3a4a" stroke-width="1.2"/><path d="M-3 -1 h6 v4 h-6 Z M0 -1 v-2.5" fill="#6a8aaa" stroke="#2a3a4a" stroke-width=".9"/><circle cx="0" cy="-3.6" r="1" fill="#2a3a4a"/></g>` : '';
+  return `<svg class="portrait" width="${size}" height="${size}" viewBox="-18 -18 36 36" aria-hidden="true">
+    <circle r="17" fill="${bg}" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>
+    <clipPath id="pc-${key || 'x'}${h % 997}"><circle r="16.2"/></clipPath>
+    <g clip-path="url(#pc-${key || 'x'}${h % 997})">${back}
+      <path d="M-12 18 Q-12 8 0 8 Q12 8 12 18 Z" fill="${shade(color, -0.1)}"/>
+      <rect x="-3" y="4" width="6" height="6" fill="${p.skin}"/>
+      <ellipse cx="0" cy="-2" rx="9.5" ry="10.5" fill="${p.skin}"/>
+      ${front}${eyes}<path d="M-3.5 4 Q0 6.5 3.5 4" stroke="#8a3a2a" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      <circle cx="-6.5" cy="2" r="1.8" fill="rgba(230,110,90,.35)"/><circle cx="6.5" cy="2" r="1.8" fill="rgba(230,110,90,.35)"/>${extra}</g>${badge}</svg>`;
 }

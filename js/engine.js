@@ -130,6 +130,27 @@ export function canShip(state, pid, e) {
     return state.board.vertices[v].edges.some(x => x !== e && state.ships[x] === pid);
   });
 }
+// Set sail: once per turn you may move one ship at the loose end of a line (not one launched this turn).
+export function movableShips(state, pid) {
+  if (!state.options.voyages || state.shipMoved) return [];
+  const B = state.board, built = state.shipBuilt || {};
+  return Object.keys(state.ships).map(Number).filter(e => {
+    if (state.ships[e] !== pid || built[e] === state.turn) return false;
+    if (B.edges[e].hexes.includes(state.raider)) return false;
+    return B.edges[e].v.some(v => {
+      const b = state.buildings[v];
+      if (b && b.owner === pid) return false;
+      return !B.vertices[v].edges.some(x => x !== e && (state.ships[x] === pid || state.roads[x] === pid));
+    });
+  });
+}
+export function shipMoveTargets(state, pid, from) {
+  if (state.ships[from] !== pid) return [];
+  delete state.ships[from];
+  const t = legalShips(state, pid).filter(e => e !== from);
+  state.ships[from] = pid;
+  return t;
+}
 export function legalShips(state, pid) {
   if (!state.options.voyages) return [];
   return state.board.edges.map(e => e.id).filter(e => canShip(state, pid, e));
@@ -436,6 +457,20 @@ const ACTIONS = {
     state.returnPhase = null;
     return ok();
   },
+  moveShip(state, pid, { from, to }) {
+    if (!isTurn(state, pid) || state.phase !== 'main') return err('Not now');
+    if (state.shipMoved) return err('You already set sail this turn');
+    if (!movableShips(state, pid).includes(from)) return err('That ship can\'t move');
+    if (!shipMoveTargets(state, pid, from).includes(to)) return err('Can\'t sail there');
+    const p = state.players[pid];
+    delete state.ships[from];
+    state.ships[to] = pid; state.shipMoved = true;
+    (state.shipBuilt || (state.shipBuilt = {}))[to] = state.shipBuilt[from];
+    log(state, `${p.name} sets sail.`, { kind: 'build', pid, e: to, ship: true });
+    reveal(state, pid, to);
+    updateLongestRoad(state);
+    return ok();
+  },
   build(state, pid, { what, at }) {
     const inExtra = state.phase === 'extra' && state.extra.queue[0] === pid;
     if (!inExtra && (state.phase !== 'main' || !isTurn(state, pid))) return err('Not now');
@@ -604,6 +639,7 @@ function nextTurn(state) {
   state.current = state.turnOrder[(i + 1) % state.turnOrder.length];
   state.turn++;
   state.phase = 'roll'; state.rolled = false; state.devPlayed = false; state.dice = null; state.offer = null;
+  state.shipMoved = false;
   state.botTurn = {};
   log(state, `${state.players[state.current].name}'s turn.`, { kind: 'turn', pid: state.current });
 }
@@ -636,6 +672,7 @@ function buildShip(state, pid, edge, free) {
   if (!canShip(state, pid, edge)) return err('Ships must sail from your village or another ship');
   if (!free) payRes(state, p, COST.ship);
   state.ships[edge] = pid; p.shipsLeft--;
+  (state.shipBuilt || (state.shipBuilt = {}))[edge] = state.turn;
   log(state, `${p.name} launches a ship.`, { kind: 'build', pid, e: edge, ship: true });
   reveal(state, pid, edge);
   updateLongestRoad(state);

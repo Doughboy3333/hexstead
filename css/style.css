@@ -218,7 +218,7 @@ body {
 }
 .game { display: block; position: relative; height: 100%; padding: 0; grid-template-columns: none; }
 .boardwrap { position: absolute; inset: 0; }
-.players { top: calc(6px + var(--sat)) !important; left: calc(6px + var(--sal)) !important; bottom: calc(48px + var(--sab)) !important; width: 128px; }
+.players { top: calc(6px + var(--sat)) !important; left: calc(6px + var(--sal)) !important; bottom: calc(6px + var(--sab)) !important; width: 128px; }
 #zoomer { position: absolute; top: 0; bottom: 0; left: calc(130px + var(--sal)); right: calc(clamp(228px, 29vw, 300px) + 8px + var(--sar)); }
 .boardbtns { left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); width: 128px; }
 .pchip { background: linear-gradient(100deg, color-mix(in srgb, var(--pc) 85%, #000) 0%, color-mix(in srgb, var(--pc) 55%, #1a2a3a) 100%); color: #fff; padding: 4px 7px 4px 10px; border-radius: 10px; box-shadow: 0 3px 8px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.25); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
@@ -362,3 +362,26 @@ body, .game {
   .bb { font-size: 8px; }
   .bb .picon { width: 24px; height: 24px; }
 }
+.boardbtns { display: none !important; }
+.floattxt.badge { font-size: 14px; padding: 2px 7px 2px 8px; border-radius: 12px; background: var(--bc, #333); box-shadow: 0 2px 6px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.6); display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+/* slim dock */
+.side { width: clamp(196px, 21vw, 290px) !important; }
+.pchip .av { background: none !important; box-shadow: none !important; width: 34px; height: 34px; }
+.pchip { grid-template-columns: 34px 1fr auto; }
+.portrait { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.logbox { position: relative; }
+.logmore { position: absolute; right: 6px; top: 2px; font-size: 9px; font-weight: 800; color: #9fc2e3; letter-spacing: .3px; }
+.actions .bb { min-height: 46px; padding: 3px 0 2px; }
+.bb .picon { width: 26px; height: 26px; }
+@media (max-width: 900px) and (orientation: landscape) {
+  .bb .cst { display: none; }
+  .rc .nm { display: none; }
+}
+@media (max-height: 400px) { .pchip .av, .pchip .av .portrait { width: 28px; height: 28px; } .pchip { grid-template-columns: 28px 1fr auto; } }
+@media (orientation: portrait) { .side { width: auto !important; } }
+#confirm .confirmbar .btn { font-size: 13px !important; min-height: 0 !important; padding: 5px 10px !important; border-radius: 8px; line-height: 1.1; }
+#confirm .confirmbar .cst2 { font-size: 11px; }
+.actions2 .btn.big { font-size: 13px; letter-spacing: .2px; }
+.logbox { padding-right: 8px; padding-bottom: 14px; }
+.logmore { top: auto; bottom: 2px; right: 8px; }
+.logbox { max-height: 70px !important; min-height: 60px; line-height: 1.25; }

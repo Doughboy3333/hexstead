@@ -2,14 +2,14 @@
 export const RES = ['timber', 'clay', 'wool', 'grain', 'ore'];
 export const RES_INFO = {
   timber: { name: 'Timber', icon: '🪵', color: '#3f7d3a' },
-  clay:   { name: 'Clay',   icon: '🧱', color: '#b65a35' },
+  clay:   { name: 'Brick',  icon: '🧱', color: '#b65a35' },
   wool:   { name: 'Wool',   icon: '🐑', color: '#9cc65b' },
   grain:  { name: 'Grain',  icon: '🌾', color: '#e8bf3c' },
   ore:    { name: 'Ore',    icon: '🪨', color: '#8a8f99' },
 };
 export const TERRAIN = {
   forest:    { name: 'Forest',    res: 'timber' },
-  hills:     { name: 'Clay Pits', res: 'clay' },
+  hills:     { name: 'Brickfields', res: 'clay' },
   pasture:   { name: 'Pasture',   res: 'wool' },
   fields:    { name: 'Fields',    res: 'grain' },
   mountains: { name: 'Mountains', res: 'ore' },
@@ -211,6 +211,22 @@ function numbersOk(g, hexes) {
   return true;
 }
 
+// Hex ids from the outer ring inward, counter-clockwise, starting at one of the six corners.
+function spiralOrder(g, corner) {
+  const cx = g.hexes.reduce((a, h) => a + h.x, 0) / g.hexes.length, cy = g.hexes.reduce((a, h) => a + h.y, 0) / g.hexes.length;
+  const ring = h => Math.round(Math.max(Math.abs(h.y - cy) / 1.5, (Math.abs(h.x - cx) + Math.abs(h.y - cy) / 1.5 * (Math.sqrt(3) / 2)) / Math.sqrt(3)));
+  const maxR = Math.max(...g.hexes.map(ring));
+  const out = [];
+  for (let r = maxR; r >= 0; r--) {
+    const hs = g.hexes.filter(h => ring(h) === r);
+    if (r === 0) { out.push(...hs.map(h => h.id)); continue; }
+    const ang = h => { let a = Math.atan2(-(h.y - cy), h.x - cx) - (Math.PI / 3) * corner - Math.PI / 6; while (a < 0) a += Math.PI * 2; while (a >= Math.PI * 2) a -= Math.PI * 2; return a; };
+    hs.sort((a, b) => ang(a) - ang(b));
+    out.push(...hs.map(h => h.id));
+  }
+  return out;
+}
+
 // Lower is fairer: penalises clumped terrain, lopsided resource odds and hot corners.
 export function balanceScore(g, hexes = g.hexes) {
   let pen = 0;
@@ -257,6 +273,17 @@ export function generateBoard({ mapType = 'standard', mode = 'random', presetId,
       h.token = h.terrain === 'desert' ? null : preset.tokens[t++];
     });
     harborTypes = preset.harbors.slice();
+  } else if (mode === 'spiral' && mapType === 'standard') {
+    // rulebook-style variable setup: shuffled terrain, numbers laid in a spiral from a corner
+    const bag = [];
+    for (const [k, c] of Object.entries(spec.terrain)) for (let i = 0; i < c; i++) bag.push(k);
+    shuffle(bag, rnd);
+    g.hexes.forEach((h, i) => { h.terrain = bag[i]; });
+    const order = spiralOrder(g, Math.floor(rnd() * 6));
+    const seq = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];
+    let t = 0;
+    for (const id of order) g.hexes[id].token = g.hexes[id].terrain === 'desert' ? null : seq[t++];
+    harborTypes = shuffle(spec.harbors.slice(), rnd);
   } else {
     const bag = [];
     for (const [k, c] of Object.entries(spec.terrain)) for (let i = 0; i < c; i++) bag.push(k);
@@ -346,7 +373,7 @@ export const VOYAGE_PRESETS = {
       tokens: [4, 12, 6, 10, 11, 10, 9, 2, 5, 4, 11, 3, 5, 8, 6, 9, 8, 3, 4, 3, 10] },
     { id: 'scattered', name: 'Scattered Isles', grid: ['......MG.', '.HDM.....', '.FFPH..~~', 'PPMPG..~A', '.GGFG...H', '..MH.....', '.....GH..'],
       tokens: [5, 8, 10, 10, 4, 6, 4, 11, 9, 3, 12, 5, 2, 8, 6, 11, 3, 9, 5, 5, 8, 3, 4] },
-    { id: 'mist', name: 'Into the Mist', grid: ['.........', '..GHM.~~.', '.HFGP.~~~', '.PMDGH.~~', '.MFPP.~~~', '..GFF..A.', '......MP.'],
+    { id: 'mist', name: 'Into the Mist', grid: ['.........', '..GHM..~~', '.HFGP..~~', '.PMDGH.~~', '.MFPP..~~', '..GFF..A.', '......MP.'],
       tokens: [5, 4, 3, 11, 8, 10, 8, 4, 2, 3, 9, 6, 10, 12, 5, 6, 11, 9, 3, 8, 5] },
   ],
   extended: [
@@ -453,25 +480,37 @@ export function generateVoyages({ mapType = 'standard', seed = 1, presetId }) {
   return voyageFinish(g, spec, { name: spec.name, layout, home, fog, mapType, harborRnd: rnd, rnd });
 }
 function voyageFinish(g, spec, { name, layout, home, fog, mapType, harborRnd, rnd }) {
-  // harbors around the home island
-  const homeSet = new Set(home);
-  const coast = coastByAngle(g, homeSet);
-  const types = shuffle(spec.harbors.slice(), harborRnd);
+  // harbors: spread around the home island on good corners, plus one on each outer isle
   const harbors = [];
   const usedV = new Set();
-  const step = coast.length / types.length;
-  const off = Math.floor(harborRnd() * step);
-  for (let k = 0; k < types.length; k++) {
-    let idx = Math.floor(off + k * step) % coast.length, tries = 0;
-    while (coast[idx].v.some(v => usedV.has(v)) && tries++ < 3) idx = (idx + 1) % coast.length;
-    const e = coast[idx];
-    e.v.forEach(v => usedV.add(v));
-    const lh = g.hexes[e.hexes.find(h => homeSet.has(h))];
-    const a = g.vertices[e.v[0]], b = g.vertices[e.v[1]];
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = mx - lh.x, dy = my - lh.y, len = Math.hypot(dx, dy);
-    harbors.push({ type: types[k], edge: e.id, x: lh.x + dx / len * 1.55, y: lh.y + dy / len * 1.55 });
-    for (const v of e.v) g.vertices[v].harbor = types[k];
-  }
+  const landTouch = e => e.v.reduce((n, v) => n + g.vertices[v].hexes.filter(h => isLandT(g.hexes[h].terrain)).length, 0);
+  const place = (landSet, types) => {
+    const coast = coastByAngle(g, landSet);
+    if (!coast.length) return;
+    const step = coast.length / types.length;
+    const off = Math.floor(harborRnd() * step);
+    for (let k = 0; k < types.length; k++) {
+      // best corner pair within this stretch of coast
+      let best = null, bestQ = -1;
+      for (let j = 0; j < Math.max(1, Math.floor(step)); j++) {
+        const e = coast[Math.floor(off + k * step + j) % coast.length];
+        if (e.v.some(v => usedV.has(v) || g.vertices[v].adj.some(w => usedV.has(w)))) continue;
+        const q = landTouch(e);
+        if (q > bestQ) { bestQ = q; best = e; }
+      }
+      if (!best) continue;
+      best.v.forEach(v => usedV.add(v));
+      const lh = g.hexes[best.hexes.find(h => landSet.has(h))];
+      const a = g.vertices[best.v[0]], b = g.vertices[best.v[1]];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = mx - lh.x, dy = my - lh.y, len = Math.hypot(dx, dy);
+      harbors.push({ type: types[k], edge: best.id, x: lh.x + dx / len * 1.55, y: lh.y + dy / len * 1.55 });
+      for (const v of best.v) g.vertices[v].harbor = types[k];
+    }
+  };
+  place(new Set(home), shuffle(spec.harbors.slice(), harborRnd));
+  const isles = [...new Set(g.hexes.filter(h => h.island > 0 && h.island < 99).map(h => h.island))];
+  const isleTypes = shuffle(['any', 'timber', 'clay', 'wool', 'grain', 'ore'], harborRnd);
+  isles.forEach((id, i) => place(new Set(g.hexes.filter(h => h.island === id).map(h => h.id)), [isleTypes[i % isleTypes.length]]));
   // fog contents are drawn when revealed
   const fogPool = shuffle(spec.fogPool.slice(), rnd).map(t => ({ terrain: t, token: t === 'sea' ? null : [3, 4, 5, 6, 8, 9, 10, 11][Math.floor(rnd() * 8)] }));
   while (fogPool.length < fog.length) fogPool.push({ terrain: 'sea', token: null });

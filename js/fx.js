@@ -102,3 +102,15 @@ export function floatText(toEl, text) {
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1300);
 }
+
+// A small "+1" badge that rises from a point on the board (e.g. a producing tile).
+export function floatAt(x, y, html, color) {
+  if (x == null) return;
+  const el = document.createElement('div');
+  el.className = 'floattxt badge';
+  el.innerHTML = html;
+  if (color) el.style.setProperty('--bc', color);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1300);
+}
