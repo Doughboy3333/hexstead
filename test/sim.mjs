@@ -1,7 +1,7 @@
 // Headless bot-vs-bot simulation: node test/sim.mjs [games]
 import { createGame, apply, totalVP, sumRes, pendingActors } from '../js/engine.js';
 import { needsBotAction } from '../js/ai.js';
-import { RES, MAPS, PRESETS, generateBoard } from '../js/board.js';
+import { RES, MAPS, PRESETS, VOYAGE_PRESETS, generateBoard } from '../js/board.js';
 
 const N = +(process.argv[2] || 60);
 let fails = 0;
@@ -29,7 +29,9 @@ for (let g = 0; g < N; g++) {
   const diffs = ['easy', 'medium', 'hard'];
   const players = Array.from({ length: n }, (_, i) => ({ name: 'Bot' + i, color: 'c' + i, kind: 'bot', difficulty: diffs[(i + g) % 3] }));
   const mode = g % 2 ? 'voyages' : 'classic';
-  const s = createGame({ players, seed: 1000 + g, mode, mapMode: g % 7 === 0 ? 'preset' : 'random', friendlyBandit: g % 4 === 0 });
+  const plist = (mode === 'voyages' ? VOYAGE_PRESETS : PRESETS)[n >= 5 ? 'extended' : 'standard'];
+  const usePreset = g % 3 !== 2;
+  const s = createGame({ players, seed: 1000 + g, mode, mapMode: usePreset ? 'preset' : (g % 6 === 2 ? 'wild' : 'balanced'), presetId: usePreset ? plist[g % plist.length].id : null, friendlyBandit: g % 4 === 0 });
   let steps = 0, stuck = 0;
   while (s.phase !== 'over' && steps < 20000) {
     steps++;

@@ -43,7 +43,7 @@ export function createGame(opts) {
   const mapType = n >= 5 ? 'extended' : (opts.mapType || 'standard');
   const voyages = opts.mode === 'voyages';
   let board, fogPool = [];
-  if (voyages) ({ board, fogPool } = generateVoyages({ mapType, seed }));
+  if (voyages) ({ board, fogPool } = generateVoyages({ mapType, seed, presetId: opts.mapMode === 'preset' ? opts.presetId : null }));
   else board = generateBoard({ mapType, mode: opts.mapMode || 'random', presetId: opts.presetId, seed });
   const spec = voyages ? VOYAGE_MAPS[mapType] : MAPS[mapType];
   const rnd = makeRng(seed ^ 0x5bd1e995);

@@ -1,15 +1,15 @@
 // Hexstead app: screens, host/client controllers, game UI.
-import { RES, RES_INFO, MAPS, PRESETS, TERRAIN, compactBoard, expandBoard, isLand, VOYAGE_MAPS } from './board.js';
+import { RES, RES_INFO, MAPS, PRESETS, TERRAIN, compactBoard, expandBoard, isLand, VOYAGE_MAPS, VOYAGE_PRESETS } from './board.js';
 import {
   createGame, apply, viewFor, COST, COLORS, DEV_INFO, legalVillages, legalRoads, legalTowns, legalShips,
   harborRatios, banditAllowed, sumRes, fmt,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
-import { renderBoard, hexCenterOnScreen } from './render.js';
+import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon } from './render.js';
 import { sfx, FX, rollDice, fly, floatText } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '2.0.0';
+const VERSION = '3.0.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -54,7 +54,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${RES_INFO[k].icon}${n > 1 ? '×' + n : ''}</span>`;
 const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
-const costHtml = c => RES.filter(k => c[k]).map(k => RES_INFO[k].icon.repeat(c[k])).join('');
+const costHtml = c => RES.filter(k => c[k]).map(k => resIcon(k, 13).repeat(c[k])).join('');
 const hasRes = (have, cost) => have && RES.every(k => (have[k] || 0) >= (cost[k] || 0));
 const pname = pid => S.view ? esc(S.view.players[pid].name) : '';
 
@@ -211,10 +211,11 @@ function hostStartGame() {
   if (L.seats.length < 2) return toast('Add at least one more player', true);
   const n = L.seats.length;
   const mapType = n >= 5 ? 'extended' : 'standard';
-  let mapMode = 'random', presetId;
-  if (L.opts.mode !== 'voyages' && L.opts.map.startsWith('preset:')) {
+  let mapMode = L.opts.map === 'wild' ? 'wild' : 'balanced', presetId;
+  const list = L.opts.mode === 'voyages' ? VOYAGE_PRESETS[mapType] : PRESETS[mapType];
+  if (L.opts.map.startsWith('preset:')) {
     const id = L.opts.map.slice(7);
-    if (PRESETS[mapType].some(p => p.id === id)) { mapMode = 'preset'; presetId = id; }
+    mapMode = 'preset'; presetId = list.some(p => p.id === id) ? id : list[0].id;
   }
   H.state = createGame({
     players: L.seats.map(s => ({ name: s.name, color: colorHex(s.color), kind: s.type === 'bot' ? 'bot' : 'human', difficulty: s.difficulty, clientId: s.clientId })),
@@ -285,7 +286,7 @@ function checkRotate() {
   const show = S.screen === 'game' && !S.ui.rotateDismissed && window.innerHeight > window.innerWidth && window.innerWidth < 700;
   document.getElementById('rotate').classList.toggle('hidden', !show);
 }
-let rsT; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { S.ui.zoom = { k: 1, x: 0, y: 0 }; renderGame(); } }, 150); });
+let rsT, lastLand = window.innerWidth > window.innerHeight; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { const land = window.innerWidth > window.innerHeight; if (land !== lastLand) S.ui.zoom = { k: 1, x: 0, y: 0 }; lastLand = land; renderGame(); } }, 150); });
 
 const LOGO = `<svg viewBox="0 0 200 180"><polygon points="100,6 182,50 182,130 100,174 18,130 18,50" fill="#2c6fa6" stroke="#f6ebcf" stroke-width="8"/>
 <polygon points="100,30 160,62 160,118 100,150 40,118 40,62" fill="#dcae2c"/><path d="M40 118 L70 100 L100 112 L130 92 L160 104 L160 118 L100 150 Z" fill="#3f7d3a"/>
@@ -333,7 +334,7 @@ function renderLobby(isHost) {
   const L = isHost ? publicLobby() : S.lobby;
   const n = L.seats.length;
   const mapType = n >= 5 ? 'extended' : 'standard';
-  const presets = PRESETS[mapType];
+  const presets = L.opts.mode === 'voyages' ? VOYAGE_PRESETS[mapType] : PRESETS[mapType];
   const used = new Set(L.seats.map(s => s.color));
   const mySeat = L.seats.findIndex(s => s.clientId === clientId);
   const seatHtml = L.seats.map((s, i) => `<div class="seat">
@@ -342,10 +343,13 @@ function renderLobby(isHost) {
       ${s.type === 'bot' ? (isHost ? `<div class="seg">${['easy', 'medium', 'hard'].map(d => `<button class="${s.difficulty === d ? 'on' : ''}" data-act="botDiff" data-i="${i}" data-d="${d}">${DIFF[d]}</button>`).join('')}</div>` : `<span class="muted">${DIFF[s.difficulty]}</span>`) : ''}
       ${isHost && i > 0 ? `<button class="btn tiny alt" data-act="removeSeat" data-i="${i}">✕</button>` : ''}
     </div>`).join('');
+  const RANDOMS = L.opts.mode === 'voyages' ? [['random', 'Random voyage']] : [['random', 'Balanced random'], ['wild', 'Wild random']];
+  const curPreset = L.opts.map.startsWith('preset:') ? (presets.find(p => 'preset:' + p.id === L.opts.map) || presets[0]) : null;
+  const curMap = curPreset ? curPreset.name : (RANDOMS.find(r => r[0] === L.opts.map) || RANDOMS[0])[1];
   const mapSel = isHost ? `<select class="text" id="mapSel">
-      <option value="random" ${L.opts.map === 'random' ? 'selected' : ''}>Random island</option>
-      ${presets.map(p => `<option value="preset:${p.id}" ${L.opts.map === 'preset:' + p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
-    </select>` : `<b>${L.opts.map === 'random' ? 'Random island' : esc((presets.find(p => 'preset:' + p.id === L.opts.map) || {}).name || 'Preset')}</b>`;
+      ${RANDOMS.map(([v, t]) => `<option value="${v}" ${L.opts.map === v ? 'selected' : ''}>${t}</option>`).join('')}
+      <optgroup label="Set maps">${presets.map(p => `<option value="preset:${p.id}" ${curPreset === p ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>
+    </select>` : `<b>${esc(curMap)}</b>`;
   const left = S.role === 'host' || S.role === 'client'
     ? `<div class="card"><h3>Game code</h3><div class="code">${esc(L.code)}</div>
         <div class="muted" style="text-align:center">${isHost ? (S.netStatus === 'online' ? '🟢 Open for players' : '🟡 Opening…') : '🟢 Connected'}</div>
@@ -357,7 +361,8 @@ function renderLobby(isHost) {
     <div style="display:flex;flex-direction:column;gap:10px">${left}
       <div class="card"><h3>Rules</h3>
         <div class="row" style="margin-bottom:6px"><span class="grow">Game</span>${isHost ? `<div class="seg"><button class="${L.opts.mode !== 'voyages' ? 'on' : ''}" data-act="setMode" data-v="classic">Classic</button><button class="${L.opts.mode === 'voyages' ? 'on' : ''}" data-act="setMode" data-v="voyages">⛵ Voyages</button></div>` : `<b>${L.opts.mode === 'voyages' ? '⛵ Voyages' : 'Classic'}</b>`}</div>
-        ${L.opts.mode === 'voyages' ? `<p class="muted" style="margin:0 0 6px">Sail to outer isles (+1 point for each new isle you settle), lift the Mist to discover land, mine Gold Veins for any resource, and dodge the Sea Raider. ${n} players · ${VOYAGE_MAPS[mapType].name}.</p>` : `<div class="row" style="margin-bottom:6px"><span class="grow">Map (${n} players · ${MAPS[mapType].name})</span>${mapSel}</div>`}
+        <div class="row" style="margin-bottom:6px"><span class="grow">Map <span class="muted">(${n} players · ${L.opts.mode === 'voyages' ? 'Voyages' : MAPS[mapType].name})</span></span>${mapSel}</div>
+        ${L.opts.mode === 'voyages' ? `<p class="muted" style="margin:0 0 6px">Sail to outer isles (+1 point for each new isle you settle), lift the Mist to discover land, mine Gold Veins for any resource, and dodge the Sea Raider.</p>` : ''}
         <div class="row" style="margin-bottom:6px"><span class="grow">Points to win</span>${isHost ? `<div class="seg">${[8, 10, 12, 13, 14].map(v => `<button class="${L.opts.vpToWin === v ? 'on' : ''}" data-act="vp" data-v="${v}">${v}</button>`).join('')}</div>` : `<b>${L.opts.vpToWin}</b>`}</div>
         <label class="toggle"><input type="checkbox" id="friendly" ${L.opts.friendlyBandit ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Friendly bandit <span class="muted">(can't target players with 2 or fewer points)</span></label>
         ${n >= 5 ? `<label class="toggle"><input type="checkbox" id="extra" ${L.opts.extraBuild ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Extra build phase <span class="muted">(others may build after each turn)</span></label>` : ''}
@@ -458,7 +463,7 @@ function playEvents(v, entries) {
             if (!b) continue;
             const from = hexCenterOnScreen(hid);
             const n = b.type === 'town' ? 2 : 1;
-            const icon = r ? RES_INFO[r].icon : '💰';
+            const icon = r ? resIcon(r, 30) : '💰';
             if (b.owner === me && r) { mine = true; for (let i = 0; i < n; i++) fly(from, document.querySelector(`.rc[data-r="${r}"]`) || chipOf(me), `<span>${icon}</span>`, (k++) * 90); }
             else fly(from, chipOf(b.owner), `<span>${icon}</span>`, (k++) * 90);
           }
@@ -534,21 +539,22 @@ function renderGame() {
   const playersHtml = v.players.map(q => {
     const off = S.role === 'host' && H.lobby && H.lobby.seats[q.id] && H.lobby.seats[q.id].type === 'remote' && !H.lobby.seats[q.id].connected;
     const turn = q.id === myTurnActor(v) && phase !== 'over';
+    const av = q.kind === 'bot' ? '🤖' : esc((q.name || '?').trim().charAt(0).toUpperCase());
     return `<div class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-p="${q.id}" style="--pc:${q.color}">
-      <div class="n">${esc(q.name)}${q.kind === 'bot' ? ' 🤖' : ''}${off ? ' <span class="off">⚠</span>' : ''}</div>
+      <div class="av ${q.kind === 'bot' ? 'bot' : ''}">${av}</div>
+      <div class="n">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</div>
       <div class="vp">${q.id === me ? q.vpTotal : q.vp}</div>
       <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span><span>⚔️${q.knights}</span>${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}</div>
     </div>`;
-  }).join('');
-  const ICONS = { road: '🛤️', ship: '⛵', village: '🏠', town: '🏘️', card: '📜' };
-  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${ICONS[k]}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
+  }).join('') + `<div class="modetag">${v.options.voyages ? "⛵ VOYAGES" : "CLASSIC"} · 🏁${v.options.vpToWin}</div>`;
+  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
-    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">📜</span>Card<span class="cst">${costHtml(COST.card)}</span></button>`].join('');
+    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span>Card<span class="cst">${costHtml(COST.card)}</span></button>`].join('');
   let main;
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
-  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>End turn ▸</button>`;
+  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
   const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${esc(e.t)}</div>`).join('');
   const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
@@ -556,7 +562,7 @@ function renderGame() {
   let wrap = document.getElementById('zoomer');
   if (!wrap || !document.querySelector('.game')) {
     $app.innerHTML = `<div class="game">
-      <div class="boardwrap" id="boardwrap"><div class="players" id="players"></div><div id="zoomer" style="transform-origin:0 0"></div>
+      <div class="boardwrap" id="boardwrap"><div class="players" id="players"></div><div id="zoomer"></div>
         <div class="boardbtns"><button class="roundbtn" data-act="zoomIn">＋</button><button class="roundbtn" data-act="zoomOut">－</button><button class="roundbtn" data-act="zoomReset">⤢</button></div>
         <div id="confirm"></div><div id="banner"></div></div>
       <div class="side" id="side"></div></div>`;
@@ -567,13 +573,13 @@ function renderGame() {
   document.getElementById('side').innerHTML = `
     <div class="topbar"><button class="btn tiny alt" data-act="menu">☰</button>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}<span class="sp"></span><span class="muted">${S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) + ' ' : ''}${netBadge} 🏁${v.options.vpToWin}</span></div>
     <div class="status"><div class="dice" id="statusdice">${ui.rolling ? '' : dice}</div><div class="txt">${st}<small>${sub || ''}</small></div></div>
-    <div class="hand">${RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${RES_INFO[k].icon}</div><div class="ct">${p.res[k]}</div></div>`).join('')}</div>
+    <div class="hand">${RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 26)}</div><div class="nm">${RES_INFO[k].name}</div><div class="ct">${p.res[k]}</div></div>`).join('')}</div>
     <div class="actions ${v.options.voyages ? 'five' : ''}">${buildBtns}</div>
-    <div class="actions2">${main}<button class="btn alt" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>⇄ Trade</button><button class="btn alt" data-act="openCards">📜${p.dev.length ? ' ' + p.dev.length : ''}</button></div>
+    <div class="actions2">${main}<button class="btn alt" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>⇄ Trade<small>offer / request</small></button><button class="btn alt" data-act="openCards">📜${p.dev.length ? ' ' + p.dev.length : ''}</button></div>
     <div class="logbox" data-act="openLog">${lastLogs}</div>`;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
-    ...targets, landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
+    ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
     hotHexes: v.dice && !ui.rolling ? new Set(v.board.hexes.filter(h => h.token === v.dice[0] + v.dice[1] && h.id !== v.bandit).map(h => h.id)) : null,
   });
   applyZoom();
@@ -582,7 +588,7 @@ function renderGame() {
   if (ui.pending) {
     const pa = ui.pending.action;
     const paid = pa && pa.type === 'build' ? COST[pa.what] : null;
-    const costTxt = paid ? RES.filter(k => paid[k]).map(k => `−${paid[k]}${RES_INFO[k].icon}`).join(' ') : (ui.pending.kind === 'bandit' ? '' : 'free');
+    const costTxt = paid ? '(' + RES.filter(k => paid[k]).map(k => `−${paid[k]} ${RES_INFO[k].name}`).join(', ') + ')' : (ui.pending.kind === 'bandit' ? '' : 'free');
     cf.innerHTML = `<div class="confirmbar"><button class="btn green small" data-act="confirmPending">✓ Confirm <span class="cst2">${costTxt}</span></button><button class="btn small" data-act="cancelPending">✕ Cancel</button></div>`;
     // park the buttons right beside the piece being placed
     const g = wrap.querySelector('.ghost') || wrap.querySelector(`g[data-h="${ui.pending.id}"]`);
@@ -601,13 +607,31 @@ function renderGame() {
 }
 
 // ---------------- board gestures ----------------
+// The board fills the whole screen (panels float on top); fit leaves room for them.
+function boardFit() {
+  const bw = document.getElementById('boardwrap'), side = document.getElementById('side'), pl = document.getElementById('players');
+  if (!bw) return null;
+  const W = bw.clientWidth, H = bw.clientHeight, portrait = H > W;
+  if (portrait) {
+    const top = pl ? pl.getBoundingClientRect().bottom - bw.getBoundingClientRect().top : 0;
+    const sideTop = side ? side.getBoundingClientRect().top - bw.getBoundingClientRect().top : H;
+    return { W, H, L: 4, R: 4, T: top + 4, B: Math.max(4, H - sideTop + 4) };
+  }
+  const L = pl ? pl.getBoundingClientRect().right - bw.getBoundingClientRect().left + 2 : 0;
+  const R = side ? bw.getBoundingClientRect().right - side.getBoundingClientRect().left + 2 : 0;
+  return { W, H, L, R, T: 4, B: 4 };
+}
+// Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
 function applyZoom() {
-  const z = S.ui.zoom, el = document.getElementById('zoomer');
-  if (el) el.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.k})`;
+  const z = S.ui.zoom, svg = document.querySelector('#zoomer svg');
+  if (!svg) return;
+  const [vx, vy, vw, vh] = svg.dataset.vb.split(' ').map(Number);
+  const W = svg.clientWidth || 1, H = svg.clientHeight || 1;
+  svg.setAttribute('viewBox', `${vx - (z.x / z.k) * (vw / W)} ${vy - (z.y / z.k) * (vh / H)} ${vw / z.k} ${vh / z.k}`);
 }
 function clampZoom() {
   const z = S.ui.zoom, wrap = document.getElementById('zoomer');
-  z.k = Math.max(1, Math.min(3.5, z.k));
+  z.k = Math.max(1, Math.min(4, z.k));
   if (!wrap) return;
   const w = wrap.clientWidth, h = wrap.clientHeight;
   z.x = Math.min(0, Math.max(w - w * z.k, z.x));
@@ -615,7 +639,7 @@ function clampZoom() {
 }
 function zoomAt(cx, cy, f) {
   const z = S.ui.zoom;
-  const nk = Math.max(1, Math.min(3.5, z.k * f));
+  const nk = Math.max(1, Math.min(4, z.k * f));
   z.x = cx - (cx - z.x) * (nk / z.k); z.y = cy - (cy - z.y) * (nk / z.k); z.k = nk;
   clampZoom(); applyZoom();
 }
@@ -644,7 +668,7 @@ function setupBoardGestures(el) {
     if (pts.size === 2 && pinch) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const nk = Math.max(1, Math.min(3.5, pinch.k * d / pinch.d));
+      const nk = Math.max(1, Math.min(4, pinch.k * d / pinch.d));
       const z = S.ui.zoom;
       z.x = pinch.cx - (pinch.cx - pinch.zx) * (nk / pinch.k); z.y = pinch.cy - (pinch.cy - pinch.zy) * (nk / pinch.k); z.k = nk;
       clampZoom(); applyZoom();
@@ -658,6 +682,7 @@ function setupBoardGestures(el) {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
+    if (pts.size === 1) { const [r] = [...pts.values()]; start = { x: r.x, y: r.y, zx: S.ui.zoom.x, zy: S.ui.zoom.y, t: Date.now() }; moved = true; }
     if (pts.size === 0) {
       if (!moved && start) {
         const now = Date.now();
@@ -671,7 +696,7 @@ function setupBoardGestures(el) {
     }
   };
   el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', e => { pts.delete(e.pointerId); if (!pts.size) { start = null; pinch = null; } });
+  el.addEventListener('pointercancel', e => { pts.delete(e.pointerId); pinch = null; if (!pts.size) start = null; else { const [r] = [...pts.values()]; start = { x: r.x, y: r.y, zx: S.ui.zoom.x, zy: S.ui.zoom.y, t: Date.now() }; moved = true; } });
   el.addEventListener('wheel', e => { e.preventDefault(); const r = zoomOrigin(); zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
 }
 function setPending(p) { S.ui.pending = { ...p, seq: S.view.seq }; sfx('tap'); renderGame(); }
@@ -941,7 +966,7 @@ const ACT = {
   setMode: el => {
     H.lobby.opts.mode = el.dataset.v;
     H.lobby.opts.vpToWin = el.dataset.v === 'voyages' ? 12 : 10;
-    if (el.dataset.v === 'voyages') H.lobby.opts.map = 'random';
+    H.lobby.opts.map = el.dataset.v === 'voyages' ? 'preset:first' : 'random';
     hostBroadcast(); saveSession(); render();
   },
   closeModal: () => {
@@ -950,8 +975,8 @@ const ACT = {
     if (fm === 'over') S.ui.overHidden = true;
     S.ui.modal = null; S.ui.md = {}; renderModal();
   },
-  zoomIn: () => { const w = document.getElementById('zoomer'); zoomAt(w.clientWidth / 2, w.clientHeight / 2, 1.3); },
-  zoomOut: () => { const w = document.getElementById('zoomer'); zoomAt(w.clientWidth / 2, w.clientHeight / 2, 1 / 1.3); },
+  zoomIn: () => { const f = boardFit(); zoomAt(f.L + (f.W - f.L - f.R) / 2, f.T + (f.H - f.T - f.B) / 2, 1.3); },
+  zoomOut: () => { const f = boardFit(); zoomAt(f.L + (f.W - f.L - f.R) / 2, f.T + (f.H - f.T - f.B) / 2, 1 / 1.3); },
   zoomReset: () => { S.ui.zoom = { k: 1, x: 0, y: 0 }; applyZoom(); },
   discStep: el => { const k = el.dataset.k, d = +el.dataset.d, sel = S.ui.md.discard; const have = S.view.players[S.me].res[k]; sel[k] = Math.max(0, Math.min(have, sel[k] + d)); renderModal(); },
   discardGo: () => { const res = S.ui.md.discard; S.ui.md = {}; send({ type: 'discard', res }); },

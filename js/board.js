@@ -43,16 +43,36 @@ export const PRESETS = {
       layout: ['MPF', 'GHPH', 'GFDFM', 'FMGP', 'HGP'],
       tokens: [10, 2, 9, 12, 6, 4, 10, 9, 11, 3, 8, 8, 3, 4, 5, 5, 6, 11],
       harbors: ['any', 'wool', 'any', 'ore', 'any', 'grain', 'clay', 'any', 'timber'] },
+    { id: 'evenkeel', name: 'Even Keel',
+      layout: ['MDP', 'MGHP', 'FPPGF', 'GFMG', 'HFH'],
+      tokens: [6, 8, 11, 5, 10, 3, 6, 4, 9, 5, 4, 10, 3, 12, 11, 2, 9, 8],
+      harbors: ['clay', 'timber', 'any', 'grain', 'wool', 'any', 'any', 'ore', 'any'] },
+    { id: 'highland', name: 'Highland Ring',
+      layout: ['FMH', 'FPGF', 'PGMGD', 'PFPH', 'GMH'],
+      tokens: [4, 5, 6, 8, 3, 11, 10, 9, 11, 12, 5, 6, 4, 2, 3, 10, 8, 9],
+      harbors: ['ore', 'any', 'any', 'grain', 'wool', 'any', 'any', 'clay', 'timber'] },
+    { id: 'market', name: 'Market Coast',
+      layout: ['PGD', 'FGHH', 'HFMGF', 'PMGP', 'PFM'],
+      tokens: [4, 8, 6, 12, 11, 5, 11, 4, 8, 3, 6, 10, 2, 5, 10, 9, 3, 9],
+      harbors: ['timber', 'clay', 'grain', 'ore', 'any', 'any', 'any', 'wool', 'any'] },
     { id: 'crossroads', name: 'Crossroads',
-      layout: ['FGP', 'HMDG', 'PFGHM', 'GPFM', 'HFP'],
-      tokens: [10, 3, 8, 4, 11, 2, 4, 12, 6, 9, 8, 3, 5, 11, 10, 9, 5, 6],
-      harbors: ['grain', 'any', 'ore', 'any', 'timber', 'any', 'wool', 'clay', 'any'] },
+      layout: ['FGH', 'FHFP', 'PMDGP', 'HGFM', 'GPM'],
+      tokens: [5, 9, 10, 8, 11, 3, 5, 4, 3, 2, 8, 6, 9, 10, 12, 11, 4, 6],
+      harbors: ['any', 'any', 'wool', 'grain', 'ore', 'timber', 'any', 'clay', 'any'] },
   ],
   extended: [
-    { id: 'starter', name: 'Starter Shores (Great)',
-      layout: ['MPF', 'GHPH', 'GFDFM', 'FMGPHP', 'HGPDF', 'GMFM', 'PGH'],
-      tokens: [11, 11, 6, 3, 8, 2, 10, 8, 3, 9, 4, 12, 5, 9, 6, 10, 5, 6, 3, 11, 9, 12, 8, 2, 4, 5, 10, 4],
-      harbors: ['any', 'wool', 'any', 'ore', 'any', 'grain', 'clay', 'any', 'timber', 'wool', 'any'] },
+    { id: 'starter', name: 'Great Commons',
+      layout: ['MFH', 'MFHP', 'HGPDM', 'GFMDHP', 'PMPGF', 'GFPG', 'GFH'],
+      tokens: [6, 11, 8, 3, 5, 2, 3, 5, 8, 9, 4, 4, 12, 11, 10, 6, 10, 6, 9, 5, 3, 4, 2, 10, 12, 9, 8, 11],
+      harbors: ['any', 'any', 'timber', 'any', 'wool', 'any', 'wool', 'grain', 'any', 'clay', 'ore'] },
+    { id: 'longcoast', name: 'Long Coast',
+      layout: ['HGM', 'PDHG', 'FFPHG', 'PGMFMF', 'MGFPP', 'FDMG', 'HPH'],
+      tokens: [9, 8, 10, 5, 3, 6, 3, 8, 10, 4, 11, 11, 2, 3, 6, 12, 6, 9, 12, 5, 11, 4, 4, 9, 8, 2, 5, 10],
+      harbors: ['any', 'wool', 'any', 'grain', 'any', 'ore', 'any', 'timber', 'wool', 'any', 'clay'] },
+    { id: 'twindunes', name: 'Twin Dunes',
+      layout: ['PPF', 'DMGP', 'HHFGP', 'MGPDFP', 'FGFMH', 'HHGG', 'MMF'],
+      tokens: [6, 10, 8, 12, 3, 11, 11, 9, 5, 6, 4, 9, 12, 10, 10, 5, 4, 5, 3, 11, 8, 8, 2, 6, 4, 3, 9, 2],
+      harbors: ['any', 'any', 'wool', 'any', 'any', 'clay', 'wool', 'any', 'ore', 'grain', 'timber'] },
   ],
 };
 const LETTER = { F: 'forest', H: 'hills', P: 'pasture', G: 'fields', M: 'mountains', D: 'desert' };
@@ -191,6 +211,36 @@ function numbersOk(g, hexes) {
   return true;
 }
 
+// Lower is fairer: penalises clumped terrain, lopsided resource odds and hot corners.
+export function balanceScore(g, hexes = g.hexes) {
+  let pen = 0;
+  const land = hexes.filter(h => TERRAIN[h.terrain] && TERRAIN[h.terrain].res !== undefined && h.terrain !== 'sea' && h.terrain !== 'fog');
+  // same number side by side
+  for (const h of land) if (h.token) for (const n of h.neighbors) if (hexes[n].token === h.token) pen += 6;
+  // clumps of one terrain
+  for (const h of land) {
+    if (h.terrain === 'desert') continue;
+    const same = h.neighbors.filter(n => hexes[n].terrain === h.terrain).length;
+    if (same >= 2) pen += 4 * (same - 1);
+  }
+  // each resource should have similar odds per tile
+  const tot = {}, cnt = {};
+  for (const h of land) { const r = TERRAIN[h.terrain].res; if (!r || !h.token) continue; tot[r] = (tot[r] || 0) + PIPS(h.token); cnt[r] = (cnt[r] || 0) + 1; }
+  const avgs = Object.keys(tot).map(r => tot[r] / cnt[r]);
+  const mean = avgs.reduce((a, b) => a + b, 0) / (avgs.length || 1);
+  for (const a of avgs) pen += 8 * (a - mean) ** 2;
+  // a resource whose tiles all sit on weak numbers
+  for (const r of Object.keys(tot)) if (tot[r] / cnt[r] < 2.4) pen += 6;
+  // corners that are too rich
+  if (g && g.vertices) for (const v of g.vertices) {
+    const p = v.hexes.reduce((a, id) => a + PIPS(hexes[id].token), 0);
+    if (p > 11) pen += (p - 11) * 3;
+    const hot = v.hexes.filter(id => hexes[id].token === 6 || hexes[id].token === 8).length;
+    if (hot >= 2) pen += 10;
+  }
+  return pen;
+}
+
 export function generateBoard({ mapType = 'standard', mode = 'random', presetId, seed = 1 }) {
   const spec = MAPS[mapType];
   const rnd = makeRng(seed);
@@ -210,14 +260,21 @@ export function generateBoard({ mapType = 'standard', mode = 'random', presetId,
   } else {
     const bag = [];
     for (const [k, c] of Object.entries(spec.terrain)) for (let i = 0; i < c; i++) bag.push(k);
-    for (let attempt = 0; attempt < 2000; attempt++) {
+    // 'balanced' keeps the best of many legal shuffles; 'wild' takes the first legal one
+    let best = null, bestScore = Infinity, found = 0;
+    const want = mode === 'wild' ? 1 : 250;
+    for (let attempt = 0; attempt < 20000 && found < want; attempt++) {
       shuffle(bag, rnd);
       g.hexes.forEach((h, i) => { h.terrain = bag[i]; });
       const toks = shuffle(spec.tokens.slice(), rnd);
       let t = 0;
       g.hexes.forEach(h => { h.token = h.terrain === 'desert' ? null : toks[t++]; });
-      if (numbersOk(g, g.hexes)) break;
+      if (!numbersOk(g, g.hexes)) continue;
+      found++;
+      const sc = mode === 'wild' ? 0 : balanceScore(g);
+      if (sc < bestScore) { bestScore = sc; best = g.hexes.map(h => [h.terrain, h.token]); }
     }
+    if (best) g.hexes.forEach((h, i) => { [h.terrain, h.token] = best[i]; });
     harborTypes = shuffle(spec.harbors.slice(), rnd);
   }
   // harbors spaced around the coast
@@ -281,6 +338,24 @@ export const VOYAGE_MAPS = {
     harbors: ['any', 'any', 'any', 'any', 'timber', 'clay', 'wool', 'wool', 'grain', 'ore'], bank: 24,
     dev: { militia: 20, landmark: 5, roadwork: 3, windfall: 3, monopoly: 3 } },
 };
+// Fixed Voyages maps (our own designs, tuned with the balance score above).
+// . sea  ~ Mist  A gold  F forest  H clay pits  P pasture  G fields  M mountains  D dunes. Odd rows sit half a hex right.
+export const VOYAGE_PRESETS = {
+  standard: [
+    { id: 'sisters', name: 'Three Sisters', grid: ['.........', '.HGG..A..', '.MFHP..M.', '.FPFMP..~', '.HPGD..~~', '..GM...~~', '.....HG.~'],
+      tokens: [4, 12, 6, 10, 11, 10, 9, 2, 5, 4, 11, 3, 5, 8, 6, 9, 8, 3, 4, 3, 10] },
+    { id: 'scattered', name: 'Scattered Isles', grid: ['......MG.', '.HDM.....', '.FFPH..~~', 'PPMPG..~A', '.GGFG...H', '..MH.....', '.....GH..'],
+      tokens: [5, 8, 10, 10, 4, 6, 4, 11, 9, 3, 12, 5, 2, 8, 6, 11, 3, 9, 5, 5, 8, 3, 4] },
+    { id: 'mist', name: 'Into the Mist', grid: ['.........', '..GHM.~~.', '.HFGP.~~~', '.PMDGH.~~', '.MFPP.~~~', '..GFF..A.', '......MP.'],
+      tokens: [5, 4, 3, 11, 8, 10, 8, 4, 2, 3, 9, 6, 10, 12, 5, 6, 11, 9, 3, 8, 5] },
+  ],
+  extended: [
+    { id: 'great', name: 'Great Voyages', grid: ['...........', '.FFHF...GM.', '.HPHMG.....', 'MMGFGD..~~A', '.FFPPHH.~~A', '.MGGGP.....', '..PPM...HP.', '...........'],
+      tokens: [8, 4, 6, 3, 8, 5, 9, 3, 9, 5, 10, 6, 12, 4, 10, 2, 11, 11, 5, 11, 9, 3, 5, 6, 2, 10, 8, 4, 12, 8, 11, 4, 3, 6] },
+    { id: 'far', name: 'Far Reaches', grid: ['......HA...', '.MGFP......', 'HMGPHG..~~.', '.PHDMGF.~~~', 'PMFMPH..~~A', '.MFGFP...HM', '..HGF......', '......FM...'],
+      tokens: [11, 6, 6, 4, 5, 3, 4, 10, 11, 9, 12, 8, 3, 8, 2, 5, 9, 10, 2, 10, 10, 9, 6, 5, 6, 5, 4, 3, 11, 9, 4, 3, 11, 8, 8, 12] },
+  ],
+};
 TERRAIN.gold = { name: 'Gold Vein', res: null, gold: true };
 TERRAIN.sea = { name: 'Sea', res: null };
 TERRAIN.fog = { name: 'Mist', res: null };
@@ -301,8 +376,33 @@ function placeTokens(hexes, ids, rnd) {
     if (numbersOk(null, hexes)) return;
   }
 }
-export function generateVoyages({ mapType = 'standard', seed = 1 }) {
+function presetVoyages(spec, preset, mapType, seed) {
+  const R = preset.grid.length, C = preset.grid[0].length;
+  const layout = { type: 'grid', R, C };
+  const g = buildGeometry(layout);
+  const CH = { '.': 'sea', '~': 'fog', A: 'gold', ...LETTER };
+  let t = 0;
+  g.hexes.forEach(h => { h.terrain = CH[preset.grid[h.row][h.col]]; h.island = -1; h.token = isLandT(h.terrain) && h.terrain !== 'desert' ? preset.tokens[t++] : null; });
+  // islands = connected land; the biggest is home (island 0)
+  const comps = [];
+  for (const h of g.hexes) {
+    if (!isLandT(h.terrain) || h.island !== -1) continue;
+    const comp = [h.id]; h.island = -2;
+    for (let i = 0; i < comp.length; i++) for (const n of g.hexes[comp[i]].neighbors) { const nh = g.hexes[n]; if (isLandT(nh.terrain) && nh.island === -1) { nh.island = -2; comp.push(n); } }
+    comps.push(comp);
+  }
+  comps.sort((a, b) => b.length - a.length);
+  comps.forEach((c, i) => c.forEach(id => { g.hexes[id].island = i; }));
+  g.hexes.forEach(h => { if (h.terrain === 'fog') h.island = 99; });
+  const home = comps[0];
+  const fog = g.hexes.filter(h => h.terrain === 'fog').map(h => h.id);
+  let hs = 7; for (const ch of preset.id) hs = hs * 31 + ch.charCodeAt(0) >>> 0;
+  return voyageFinish(g, spec, { name: preset.name, layout, home, fog, mapType, harborRnd: makeRng(hs), rnd: makeRng(seed) });
+}
+export function generateVoyages({ mapType = 'standard', seed = 1, presetId }) {
   const spec = VOYAGE_MAPS[mapType];
+  const preset = presetId && VOYAGE_PRESETS[mapType].find(p => p.id === presetId);
+  if (preset) return presetVoyages(spec, preset, mapType, seed);
   const rnd = makeRng(seed);
   const layout = { type: 'grid', R: spec.R, C: spec.C };
   const g = buildGeometry(layout);
@@ -350,14 +450,17 @@ export function generateVoyages({ mapType = 'standard', seed = 1 }) {
   // tokens for visible land (not dunes)
   const land = g.hexes.filter(h => isLandT(h.terrain) && h.terrain !== 'desert').map(h => h.id);
   placeTokens(g.hexes, land, rnd);
+  return voyageFinish(g, spec, { name: spec.name, layout, home, fog, mapType, harborRnd: rnd, rnd });
+}
+function voyageFinish(g, spec, { name, layout, home, fog, mapType, harborRnd, rnd }) {
   // harbors around the home island
   const homeSet = new Set(home);
   const coast = coastByAngle(g, homeSet);
-  const types = shuffle(spec.harbors.slice(), rnd);
+  const types = shuffle(spec.harbors.slice(), harborRnd);
   const harbors = [];
   const usedV = new Set();
   const step = coast.length / types.length;
-  const off = Math.floor(rnd() * step);
+  const off = Math.floor(harborRnd() * step);
   for (let k = 0; k < types.length; k++) {
     let idx = Math.floor(off + k * step) % coast.length, tries = 0;
     while (coast[idx].v.some(v => usedV.has(v)) && tries++ < 3) idx = (idx + 1) % coast.length;
@@ -372,8 +475,9 @@ export function generateVoyages({ mapType = 'standard', seed = 1 }) {
   // fog contents are drawn when revealed
   const fogPool = shuffle(spec.fogPool.slice(), rnd).map(t => ({ terrain: t, token: t === 'sea' ? null : [3, 4, 5, 6, 8, 9, 10, 11][Math.floor(rnd() * 8)] }));
   while (fogPool.length < fog.length) fogPool.push({ terrain: 'sea', token: null });
+  const homeDist = hexDistances(g, home);
   const desert = home.map(h => g.hexes[h]).find(h => h.terrain === 'desert');
   const seaFar = g.hexes.filter(h => h.terrain === 'sea').sort((a, b) => (homeDist.get(b.id) - homeDist.get(a.id)) || a.id - b.id)[0];
-  const board = finish(g, { name: spec.name, mapType, layout, harbors, banditStart: desert ? desert.id : home[0], raiderStart: seaFar.id, voyages: true });
+  const board = finish(g, { name, mapType, layout, harbors, banditStart: desert ? desert.id : home[0], raiderStart: seaFar.id, voyages: true });
   return { board, fogPool };
 }
