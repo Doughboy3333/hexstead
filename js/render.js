@@ -11,10 +11,11 @@ const TERR = {
   desert:    { base: '#dcc58b', light: '#ecdcab' },
 };
 
+let FLAT = false;
 export function hexPoints(x, y, r = S) {
   const pts = [];
   for (let k = 0; k < 6; k++) {
-    const a = (Math.PI / 180) * (60 * k - 90);
+    const a = (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90));
     pts.push(`${(x + r * Math.cos(a)).toFixed(1)},${(y + r * Math.sin(a)).toFixed(1)}`);
   }
   return pts.join(' ');
@@ -87,8 +88,19 @@ function banditSvg(x, y) {
   </g>`;
 }
 
+// Tall boards are turned sideways so they fill a landscape screen.
+let rotCache = { src: null, out: null };
+function rotated(board) {
+  if (rotCache.src === board) return rotCache.out;
+  const m = o => ({ ...o, x: o.y, y: -o.x });
+  const out = { ...board, hexes: board.hexes.map(m), vertices: board.vertices.map(m), harbors: board.harbors.map(m) };
+  rotCache = { src: board, out };
+  return out;
+}
 export function renderBoard(view, ui) {
-  const b = view.board;
+  const tall = view.board.mapType === 'extended' && ui.landscape;
+  FLAT = tall;
+  const b = tall ? rotated(view.board) : view.board;
   const bb = boardBounds(b);
   const colorOf = pid => view.players[pid].color;
   let out = `<svg class="board" viewBox="${bb.x} ${bb.y} ${bb.w} ${bb.h}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defs()}`;

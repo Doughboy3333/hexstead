@@ -8,7 +8,7 @@ import { needsBotAction } from './ai.js';
 import { renderBoard } from './render.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -296,7 +296,7 @@ function checkRotate() {
   const show = S.screen === 'game' && !S.ui.rotateDismissed && window.innerHeight > window.innerWidth && window.innerWidth < 700;
   document.getElementById('rotate').classList.toggle('hidden', !show);
 }
-window.addEventListener('resize', () => { checkRotate(); });
+let rsT; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { S.ui.zoom = { k: 1, x: 0, y: 0 }; renderGame(); } }, 150); });
 
 const LOGO = `<svg viewBox="0 0 200 180"><polygon points="100,6 182,50 182,130 100,174 18,130 18,50" fill="#2c6fa6" stroke="#f6ebcf" stroke-width="8"/>
 <polygon points="100,30 160,62 160,118 100,150 40,118 40,62" fill="#dcae2c"/><path d="M40 118 L70 100 L100 112 L130 92 L160 104 L160 118 L100 150 Z" fill="#3f7d3a"/>
@@ -510,7 +510,7 @@ function renderGame() {
     wrap = document.getElementById('zoomer');
     setupBoardGestures(document.getElementById('boardwrap'));
   }
-  wrap.innerHTML = renderBoard(v, { ...targets });
+  wrap.innerHTML = renderBoard(v, { ...targets, landscape: window.innerWidth > window.innerHeight });
   applyZoom();
   document.getElementById('players').innerHTML = playersHtml;
   const conn = S.role === 'client' && S.netStatus !== 'open' ? `<div class="banner">🔄 Reconnecting to host…</div>` : '';
