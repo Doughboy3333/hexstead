@@ -12,7 +12,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.7.0';
+const VERSION = '3.8.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -58,6 +58,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay\b/g, 'Brick'));
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${RES_INFO[k].icon}${n > 1 ? '×' + n : ''}</span>`;
 const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
+const EXPANSIONS = [
+  { id: 'wardens', icon: '🪖', name: 'Wardens & Raiders', pts: 2, desc: 'Guard your towns from raider fleets with wardens, and raise three Halls for perks.' },
+  { id: 'caravans', icon: '🐪', name: 'Rivers & Caravans', pts: 1, desc: 'Bridge a river for coins, spend coins at the bazaar, send camel caravans.' },
+  { id: 'fleets', icon: '🧭', name: 'Explorer Fleets', pts: 2, voyages: true, desc: 'Rescue stranded crews, find treasure in the Mist, fit faster sails.' },
+  { id: 'isles', icon: '🗼', name: 'Isle Landmarks', pts: 2, voyages: true, desc: 'Trade cloth with weavers, storm pirate forts, build a lighthouse.' },
+];
+function suggestedVP(o) { return (o.mode === 'voyages' ? 12 : 10) + EXPANSIONS.reduce((s, x) => s + (o[x.id] && (!x.voyages || o.mode === 'voyages') ? x.pts : 0), 0); }
 const costHtml = c => RES.filter(k => c[k]).map(k => resIcon(k, 13).repeat(c[k])).join('');
 const hasRes = (have, cost) => have && RES.every(k => (have[k] || 0) >= (cost[k] || 0));
 const pname = pid => S.view ? esc(S.view.players[pid].name) : '';
@@ -360,18 +367,16 @@ function renderLobby(isHost) {
         <p class="muted">On the other phone: open Hexstead → <b>Join a Game</b> → enter this code.</p>
         ${isHost ? `<button class="btn alt small" data-act="share">Share invite link</button>` : ''}
       </div>`
-    : `<div class="card"><h3>Play vs Computer</h3><p class="muted">Add up to 5 computer opponents. Two to four players use the Standard Isle; five or six use the Great Isle.</p></div>`;
+    : '';
   $app.innerHTML = `<div class="screen"><div class="lobby">
-    <div style="display:flex;flex-direction:column;gap:10px">${left}
-      <div class="card"><h3>Rules</h3>
-        <div class="row" style="margin-bottom:6px"><span class="grow">Game</span>${isHost ? `<div class="seg"><button class="${L.opts.mode !== 'voyages' ? 'on' : ''}" data-act="setMode" data-v="classic">Classic</button><button class="${L.opts.mode === 'voyages' ? 'on' : ''}" data-act="setMode" data-v="voyages">⛵ Voyages</button></div>` : `<b>${L.opts.mode === 'voyages' ? '⛵ Voyages' : 'Classic'}</b>`}</div>
-        <div class="row" style="margin-bottom:6px"><span class="grow">Map <span class="muted">(${n} players · ${L.opts.mode === 'voyages' ? 'Voyages' : MAPS[mapType].name})</span></span>${mapSel}</div>
-        ${L.opts.mode === 'voyages' ? `<p class="muted" style="margin:0 0 6px">Sail to outer isles (+1 point for each new isle you settle), lift the Mist to discover land, mine Gold Veins for any resource, and dodge the Sea Raider.</p>` : ''}
-        <div class="row" style="margin-bottom:6px"><span class="grow">Points to win</span>${isHost ? `<div class="seg">${[8, 10, 11, 12, 13, 14, 15, 16, 17].map(v => `<button class="${L.opts.vpToWin === v ? 'on' : ''}" data-act="vp" data-v="${v}">${v}</button>`).join('')}</div>` : `<b>${L.opts.vpToWin}</b>`}</div>
-        <label class="toggle"><input type="checkbox" id="wardensOpt" ${L.opts.wardens ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🛡️ <b>Wardens &amp; Raiders</b> <span class="muted">(expansion: station wardens, fend off raider fleets, raise three Halls. +2 points to win)</span></label>
-        ${L.opts.mode === 'voyages' ? `<label class="toggle"><input type="checkbox" id="fleetsOpt" ${L.opts.fleets ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🧭 <b>Explorer Fleets</b> <span class="muted">(expansion: rescue stranded crews, find treasure in the Mist, race to be Cartographer, fit Swift Sails. +2 points to win)</span></label>` : ''}
-        ${L.opts.mode === 'voyages' ? `<label class="toggle"><input type="checkbox" id="islesOpt" ${L.opts.isles ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🗼 <b>Isle Landmarks</b> <span class="muted">(expansion: weaver hamlets trade cloth, storm pirate forts, build a lighthouse wonder. +2 points to win)</span></label>` : ''}
-        <label class="toggle"><input type="checkbox" id="caravansOpt" ${L.opts.caravans ? 'checked' : ''} ${isHost ? '' : 'disabled'}> 🐪 <b>Rivers &amp; Caravans</b> <span class="muted">(expansion: a river to bridge, coins to spend, caravans from the oasis. +1 point to win)</span></label>
+    <div class="lcol">${left}
+      <div class="card"><h3>Game setup</h3>
+        <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Voyages', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
+        <div class="row" style="margin:8px 0 4px"><span class="grow"><b>Map</b> <span class="muted">${n} players</span></span>${mapSel}</div>
+        <div class="xhead"><b>Expansions</b> <span class="muted">Optional. Turn on any mix; they all work together.</span></div>
+        <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="pts">+${x.pts} pts</span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
+        <div class="row goalrow"><span class="grow"><b>Points to win</b> <span class="muted">suggested ${suggestedVP(L.opts)}</span></span>${isHost ? `<button class="btn tiny alt" data-act="vp" data-v="${Math.max(6, L.opts.vpToWin - 1)}">−</button><b class="goalv">${L.opts.vpToWin}</b><button class="btn tiny alt" data-act="vp" data-v="${Math.min(25, L.opts.vpToWin + 1)}">+</button>` : `<b class="goalv">${L.opts.vpToWin}</b>`}</div>
+        <div class="xhead"><b>House rules</b></div>
         <label class="toggle"><input type="checkbox" id="friendly" ${L.opts.friendlyBandit ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Friendly bandit <span class="muted">(can't target players with 2 or fewer points)</span></label>
         ${n >= 5 ? `<label class="toggle"><input type="checkbox" id="extra" ${L.opts.extraBuild ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Extra build phase <span class="muted">(others may build after each turn)</span></label>` : ''}
       </div>
@@ -389,14 +394,7 @@ function renderLobby(isHost) {
     </div></div></div>`;
   const ms = document.getElementById('mapSel');
   if (ms) ms.onchange = () => { H.lobby.opts.map = ms.value; hostBroadcast(); saveSession(); };
-  const wo = document.getElementById('wardensOpt');
-  if (wo && isHost) wo.onchange = () => { const was = !!H.lobby.opts.wardens; H.lobby.opts.wardens = wo.checked; if (was !== wo.checked) H.lobby.opts.vpToWin += wo.checked ? 2 : -2; hostBroadcast(); saveSession(); render(); };
-  const fo = document.getElementById('fleetsOpt');
-  if (fo && isHost) fo.onchange = () => { const was = !!H.lobby.opts.fleets; H.lobby.opts.fleets = fo.checked; if (was !== fo.checked) H.lobby.opts.vpToWin += fo.checked ? 2 : -2; hostBroadcast(); saveSession(); render(); };
-  const io = document.getElementById('islesOpt');
-  if (io && isHost) io.onchange = () => { const was = !!H.lobby.opts.isles; H.lobby.opts.isles = io.checked; if (was !== io.checked) H.lobby.opts.vpToWin += io.checked ? 2 : -2; hostBroadcast(); saveSession(); render(); };
-  const co = document.getElementById('caravansOpt');
-  if (co && isHost) co.onchange = () => { const was = !!H.lobby.opts.caravans; H.lobby.opts.caravans = co.checked; if (was !== co.checked) H.lobby.opts.vpToWin += co.checked ? 1 : -1; hostBroadcast(); saveSession(); render(); };
+  if (isHost) document.querySelectorAll('.xopt').forEach(cb => { cb.onchange = () => { H.lobby.opts[cb.dataset.x] = cb.checked; H.lobby.opts.vpToWin = suggestedVP(H.lobby.opts); hostBroadcast(); saveSession(); render(); }; });
   const fr = document.getElementById('friendly');
   if (fr && isHost) fr.onchange = () => { H.lobby.opts.friendlyBandit = fr.checked; hostBroadcast(); };
   const ex = document.getElementById('extra');
@@ -532,6 +530,7 @@ function playEvents(v, entries) {
 }
 
 function renderGame() {
+  if (S.ui.gesturing) { S.ui.renderPending = true; return; }
   const v = S.view;
   if (!v) return;
   const me = S.me, p = v.players[me];
@@ -566,12 +565,12 @@ function renderGame() {
     const off = S.role === 'host' && H.lobby && H.lobby.seats[q.id] && H.lobby.seats[q.id].type === 'remote' && !H.lobby.seats[q.id].connected;
     const turn = q.id === myTurnActor(v) && phase !== 'over';
     const av = portrait(q.name, q.color, q.kind === 'bot', 34);
-    return `<div class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-p="${q.id}" style="--pc:${q.color}">
-      <div class="av">${av}</div>
-      <div class="n">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</div>
-      <div class="vp">${q.id === me ? q.vpTotal : q.vp}</div>
-      <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span>${v.options.wardens && !q.knights ? '' : `<span>⚔️${q.knights}</span>`}${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}${v.options.isles ? `${q.cloth ? `<span title="Cloth (2 = 1 point)">🧵${q.cloth}</span>` : ''}${q.light ? `<span title="Lighthouse stages">🗼${q.light}</span>` : ''}` : ''}${v.options.fleets ? `${q.rescues ? `<span title="Crews rescued (+1 each)">🛟${q.rescues}</span>` : ''}${v.cartographer === q.id ? '<span title="Cartographer (+2)">🧭</span>' : ''}${q.swift ? '<span title="Swift Sails">💨</span>' : ''}` : ''}${v.options.caravans ? `${q.coins ? `<span title="Coins">🪙${q.coins}</span>` : ''}${v.purse === q.id ? '<span title="Golden Purse (+1)">👛</span>' : ''}${v.caravanMaster === q.id ? '<span title="Caravan Master (+1)">🐪</span>' : ''}` : ''}${v.options.wardens ? `${defenseOf(v, q.id) ? `<span title="Rallied warden strength">🪖${defenseOf(v, q.id)}</span>` : ''}${q.shields ? `<span title="Realm Shields">🏅${q.shields}</span>` : ''}` : ''}</div>
-    </div>`;
+    const pts = q.id === me ? q.vpTotal : q.vp;
+    return `<button class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
+      <span class="av">${av}</span>
+      <span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}<small>${q.resCount} card${q.resCount === 1 ? '' : 's'}${q.devCount ? ` · ${q.devCount} fortune` : ''}</small></span>
+      <span class="vp">${pts}<small>pts</small></span>
+    </button>`;
   }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
@@ -591,6 +590,7 @@ function renderGame() {
     $app.innerHTML = `<div class="game">
       <div class="boardwrap" id="boardwrap"><div id="zoomer"></div>
         <div id="confirm"></div><div id="banner"></div></div>
+      <div class="topbar" id="topbar"><button class="btn tiny alt menub" data-act="menu" aria-label="Menu">☰</button><div class="players" id="players"></div><div class="dice" id="statusdice"></div></div>
       <div class="topstrip" id="topstrip"></div>
       <div class="handcol" id="handcol"></div>
       <div class="players" id="players"></div>
@@ -598,25 +598,27 @@ function renderGame() {
       <div class="logdock" id="logdock"></div></div>`;
     wrap = document.getElementById('zoomer');
     setupBoardGestures(document.getElementById('boardwrap'));
+    if (window.ResizeObserver) { let roT, last = ''; new ResizeObserver(en => { const r = en[0].contentRect, key = Math.round(r.width) + 'x' + Math.round(r.height); if (key === last) return; last = key; clearTimeout(roT); roT = setTimeout(() => { if (S.screen === 'game') { clampZoom(); renderGame(); } }, 120); }).observe(document.getElementById('boardwrap')); }
   }
   document.getElementById('players').innerHTML = playersHtml;
   const code = S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) : '';
   const sailBtn = v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length)
     ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon('ship', p.color, 26)}</span>Sail</button>` : '';
+  if (!ui.rolling) document.getElementById('statusdice').innerHTML = dice;
+  const raidTxt = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
   document.getElementById('topstrip').innerHTML = `
-    <button class="btn tiny alt" data-act="menu" aria-label="Menu">☰</button>
-    <div class="dice" id="statusdice">${ui.rolling ? '' : dice}</div>
-    <div class="txt">${st}${sub ? `<small>${sub}</small>` : ''}</div>
+    <div class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</div>
     ${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}
-    ${v.options.wardens ? `<button class="raidchip ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm" title="Raiders arrive when the track fills. A 1 on either die moves them.">🏴‍☠️ <b>${v.raid.pos}/${RAID_LEN}</b> · ⚔${raidStrength(v)} vs 🪖<b>${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b></button>` : ''}
-    <div class="mode">${v.options.voyages ? '⛵' : ''}${v.options.wardens ? '🪖' : ''}${v.options.caravans ? '🐪' : ''}${v.options.fleets ? '🧭' : ''}${v.options.isles ? '🗼' : ''}${[v.options.wardens, v.options.caravans, v.options.fleets, v.options.isles].filter(Boolean).length + (v.options.voyages ? 1 : 0) > 1 ? '' : `<span class="mlabel">${v.options.voyages ? ' VOYAGES' : v.options.wardens ? ' WARDENS' : v.options.caravans ? ' CARAVANS' : 'CLASSIC'}</span>`} · 🏁${v.options.vpToWin}${code ? ` · ${code} ${netBadge}` : ''}</div>`;
+    ${raidTxt}<span class="info goal" title="Points needed to win">Goal ${v.options.vpToWin} pts</span>`;
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '');
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
     <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi tr">⇄</span>Trade</button>
     <button class="bb" data-act="openCards"><span class="bi tr">📜</span>Cards${p.dev.length ? ' ' + p.dev.length : ''}</button>
     <div class="mainbtn">${main}</div>`;
-  document.getElementById('logdock').innerHTML = `<div class="logbox" data-act="openLog">${lastLogs}<span class="logmore">History ⌃</span></div>`;
+  const logOpen = localStorage.getItem('hx_logOpen') === '1';
+  const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? -3 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
+  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines" data-act="openLog">${logLines}</div><button class="logtog" data-act="logToggle" aria-label="${logOpen ? 'Shrink log' : 'Show more log'}">${logOpen ? '▾' : '▴'}</button></div>`;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
@@ -653,20 +655,41 @@ function boardFit() {
   if (!bw) return null;
   const R0 = bw.getBoundingClientRect(), W = bw.clientWidth, H = bw.clientHeight;
   const box = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect() : null; };
-  const pl = box('players'), side = box('side'), top = box('topstrip'), hand = box('handcol');
+  const pl = box('topbar'), side = box('side'), top = box('topstrip'), hand = box('handcol');
   if (H > W) {
     const T = Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 4;
     const lowest = Math.min(side ? side.top : R0.bottom, hand ? hand.top : R0.bottom);
     return { W, H, L: 4, R: 4, T, B: Math.max(4, R0.bottom - lowest + 4) };
   }
-  const L = Math.max(pl ? pl.right : 0, hand ? hand.right : 0) - R0.left + 2;
+  const L = hand ? hand.right - R0.left + 2 : 4;
   const R = side ? R0.right - side.left + 2 : 0;
-  return { W, H, L, R, T: top ? top.bottom - R0.top + 2 : 4, B: 4 };
+  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: 4 };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
+// During a gesture the drawn board is only moved with a GPU transform (no redraw); the viewBox is committed when the gesture ends.
+let committed = null, rafId = 0;
+function previewZoom() {
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = 0;
+    const svg = document.querySelector('#zoomer svg');
+    if (!svg || !committed) return applyZoom();
+    const z = S.ui.zoom, r = z.k / committed.k;
+    svg.style.transformOrigin = '0 0';
+    svg.style.transform = `translate3d(${(z.x - r * committed.x).toFixed(2)}px, ${(z.y - r * committed.y).toFixed(2)}px, 0) scale(${r.toFixed(4)})`;
+  });
+}
+function gestureStart() { if (!S.ui.gesturing) { S.ui.gesturing = true; committed = { ...S.ui.zoom }; const svg = document.querySelector('#zoomer svg'); if (svg) svg.style.willChange = 'transform'; } }
+function gestureEnd() {
+  if (!S.ui.gesturing) return;
+  S.ui.gesturing = false; committed = null;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (S.ui.renderPending) { S.ui.renderPending = false; renderGame(); } else applyZoom();
+}
 function applyZoom() {
   const z = S.ui.zoom, svg = document.querySelector('#zoomer svg');
   if (!svg) return;
+  svg.style.transform = ''; svg.style.willChange = '';
   const [vx, vy, vw, vh] = svg.dataset.vb.split(' ').map(Number);
   const W = svg.clientWidth || 1, H = svg.clientHeight || 1;
   svg.setAttribute('viewBox', `${vx - (z.x / z.k) * (vw / W)} ${vy - (z.y / z.k) * (vh / H)} ${vw / z.k} ${vh / z.k}`);
@@ -713,11 +736,11 @@ function setupBoardGestures(el) {
       const nk = Math.max(1, Math.min(4, pinch.k * d / pinch.d));
       const z = S.ui.zoom;
       z.x = pinch.cx - (pinch.cx - pinch.zx) * (nk / pinch.k); z.y = pinch.cy - (pinch.cy - pinch.zy) * (nk / pinch.k); z.k = nk;
-      clampZoom(); applyZoom();
+      gestureStart(); clampZoom(); previewZoom();
     } else if (pts.size === 1 && start) {
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 10) moved = true;
-      if (moved && S.ui.zoom.k > 1) { S.ui.zoom.x = start.zx + dx; S.ui.zoom.y = start.zy + dy; clampZoom(); applyZoom(); }
+      if (moved && S.ui.zoom.k > 1) { gestureStart(); S.ui.zoom.x = start.zx + dx; S.ui.zoom.y = start.zy + dy; clampZoom(); previewZoom(); }
     }
   });
   const up = e => {
@@ -735,11 +758,18 @@ function setupBoardGestures(el) {
         lastTap = now;
       }
       start = null;
+      gestureEnd();
     }
   };
   el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', e => { pts.delete(e.pointerId); pinch = null; if (!pts.size) start = null; else { const [r] = [...pts.values()]; start = { x: r.x, y: r.y, zx: S.ui.zoom.x, zy: S.ui.zoom.y, t: Date.now() }; moved = true; } });
-  el.addEventListener('wheel', e => { e.preventDefault(); const r = zoomOrigin(); zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  el.addEventListener('pointercancel', e => { pts.delete(e.pointerId); pinch = null; if (!pts.size) { start = null; gestureEnd(); } else { const [r] = [...pts.values()]; start = { x: r.x, y: r.y, zx: S.ui.zoom.x, zy: S.ui.zoom.y, t: Date.now() }; moved = true; } });
+  let wheelT = 0;
+  el.addEventListener('wheel', e => {
+    e.preventDefault(); const r = zoomOrigin(); gestureStart();
+    const z = S.ui.zoom, cx = e.clientX - r.left, cy = e.clientY - r.top, nk = Math.max(1, Math.min(4, z.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    z.x = cx - (cx - z.x) * (nk / z.k); z.y = cy - (cy - z.y) * (nk / z.k); z.k = nk; clampZoom(); previewZoom();
+    clearTimeout(wheelT); wheelT = setTimeout(gestureEnd, 160);
+  }, { passive: false });
 }
 function setPending(p) { S.ui.pending = { ...p, seq: S.view.seq }; sfx('tap'); renderGame(); }
 function boardTap(el) {
@@ -917,6 +947,29 @@ const MODALS = {
       ${v.options.fleets ? `<div class="dev"><div class="art">💨</div><div class="d"><b>Swift Sails</b>${p.swift ? 'Fitted: you can set sail twice each turn.' : 'Permanent upgrade: set sail twice each turn.'}</div>${p.swift ? '' : `<button class="btn small" data-act="buySwift" ${canBuildNow(v) && hasRes(p.res, COST.swift) ? '' : 'disabled'}>Fit ${costHtml(COST.swift)}</button>`}</div>` : ''}
       <div class="row" style="margin-top:8px"><span class="muted grow">${v.deckCount} left in the deck</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
+  playerInfo(v) {
+    const q = v.players[S.ui.md.p], mine = q.id === S.me;
+    const rows = [];
+    const add = (ic, label, val) => rows.push(`<div class="irow"><span class="ii">${ic}</span><span class="grow">${label}</span><b>${val}</b></div>`);
+    const blds = Object.values(v.buildings).filter(b => b.owner === q.id);
+    add('🏠', 'Villages (1 pt each)', blds.filter(b => b.type === 'village').length);
+    add('🏘️', 'Towns (2 pts each)', blds.filter(b => b.type === 'town').length);
+    add('🂠', 'Resource cards in hand', q.resCount);
+    add('📜', 'Fortune cards (hidden)', q.devCount);
+    add('⚔️', 'Militia played', q.knights);
+    add('🛣️', 'Longest road length', q.longest || 0);
+    if (v.longestRoad === q.id) add('🏅', 'Longest Highway', '+2 pts');
+    if (v.largestArmy === q.id) add('🏅', 'Largest Militia', '+2 pts');
+    if (q.charters && q.charters.length) add('🏴', 'New isles settled', `+${q.charters.length} pts`);
+    if (v.options.wardens) { add('🪖', 'Rallied warden strength', defenseOf(v, q.id)); if (q.shields) add('🛡️', 'Realm Shields', `+${q.shields} pts`); }
+    if (v.options.caravans) { add('🪙', 'Coins', q.coins); if (v.purse === q.id) add('👛', 'Golden Purse', '+1 pt'); if (v.caravanMaster === q.id) add('🐪', 'Caravan Master', '+1 pt'); }
+    if (v.options.fleets) { if (q.rescues) add('🛟', 'Crews rescued', `+${q.rescues} pts`); if (v.cartographer === q.id) add('🧭', 'Cartographer', '+2 pts'); if (q.swift) add('💨', 'Swift Sails', 'fitted'); }
+    if (v.options.isles) { add('🧵', 'Cloth (2 = 1 pt)', q.cloth); add('🗼', 'Lighthouse stages', `${q.light}/4`); }
+    return `<h3 style="display:flex;align-items:center;gap:8px">${portrait(q.name, q.color, q.kind === 'bot', 34)} ${esc(q.name)}${q.kind === 'bot' ? ` <small class="muted">computer · ${q.difficulty}</small>` : ''}</h3>
+      <p style="margin:0 0 6px"><b style="font-size:20px">${mine ? q.vpTotal : q.vp}</b> points${mine ? '' : ' showing'} · goal ${v.options.vpToWin}</p>
+      <div class="ilist">${rows.join('')}</div>
+      <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
+  },
   bazaar(v) {
     const p = v.players[S.me], build = canBuildNow(v);
     const ts = caravanTargets(v);
@@ -967,6 +1020,7 @@ const MODALS = {
   menu(v) {
     const code = S.role === 'host' ? H.lobby.code : S.role === 'client' ? C.code : null;
     return `<h3>Menu</h3>
+      <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Voyages' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · goal ${v.options.vpToWin} pts</p>
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
       ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
@@ -1045,6 +1099,8 @@ const ACT = {
   openCards: () => { S.ui.modal = 'cards'; S.ui.md = {}; renderModal(); },
   buildLight: () => send({ type: 'build', what: 'light' }),
   buySwift: () => send({ type: 'build', what: 'swift' }),
+  logToggle: () => { localStorage.setItem('hx_logOpen', localStorage.getItem('hx_logOpen') === '1' ? '0' : '1'); renderGame(); },
+  playerInfo: el => { S.ui.modal = 'playerInfo'; S.ui.md = { p: +el.dataset.p }; renderModal(); },
   openBazaar: () => { S.ui.modal = 'bazaar'; S.ui.md = {}; renderModal(); },
   caravanMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'caravan'; renderModal(); renderGame(); },
   coinBuy: el => send({ type: 'build', what: 'coinbuy', at: el.dataset.k }),
@@ -1083,7 +1139,7 @@ const ACT = {
   goldGo: () => { const res = S.ui.md.gold; S.ui.md = {}; send({ type: 'pickGold', res }); },
   setMode: el => {
     H.lobby.opts.mode = el.dataset.v;
-    H.lobby.opts.vpToWin = el.dataset.v === 'voyages' ? 12 : 10;
+    H.lobby.opts.vpToWin = suggestedVP(H.lobby.opts);
     H.lobby.opts.map = el.dataset.v === 'voyages' ? 'preset:first' : 'random';
     hostBroadcast(); saveSession(); render();
   },
