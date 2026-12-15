@@ -9,7 +9,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait } from './
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.2.0';
+const VERSION = '3.3.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -344,7 +344,7 @@ function renderLobby(isHost) {
       ${s.type === 'bot' ? (isHost ? `<div class="seg">${['easy', 'medium', 'hard'].map(d => `<button class="${s.difficulty === d ? 'on' : ''}" data-act="botDiff" data-i="${i}" data-d="${d}">${DIFF[d]}</button>`).join('')}</div>` : `<span class="muted">${DIFF[s.difficulty]}</span>`) : ''}
       ${isHost && i > 0 ? `<button class="btn tiny alt" data-act="removeSeat" data-i="${i}">✕</button>` : ''}
     </div>`).join('');
-  const RANDOMS = L.opts.mode === 'voyages' ? [['random', 'Random voyage']] : [['random', 'Balanced random'], ...(mapType === 'standard' ? [['spiral', 'Rulebook spiral numbers']] : []), ['wild', 'Wild random']];
+  const RANDOMS = L.opts.mode === 'voyages' ? [['random', 'Random archipelago']] : [['random', 'Balanced random'], ...(mapType === 'standard' ? [['spiral', 'Rulebook spiral numbers']] : []), ['wild', 'Wild random']];
   const curPreset = L.opts.map.startsWith('preset:') ? (presets.find(p => 'preset:' + p.id === L.opts.map) || presets[0]) : null;
   const curMap = curPreset ? curPreset.name : (RANDOMS.find(r => r[0] === L.opts.map) || RANDOMS[0])[1];
   const mapSel = isHost ? `<select class="text" id="mapSel">
@@ -552,7 +552,7 @@ function renderGame() {
       <div class="vp">${q.id === me ? q.vpTotal : q.vp}</div>
       <div class="st"><span>🂠${q.resCount}</span><span>📜${q.devCount}</span><span>⚔️${q.knights}</span>${v.longestRoad === q.id ? '<span title="Longest Highway">🛣️</span>' : ''}${v.largestArmy === q.id ? '<span title="Largest Militia">🛡️</span>' : ''}${q.charters && q.charters.length ? `<span title="Charters">🏴${q.charters.length}</span>` : ''}</div>
     </div>`;
-  }).join('') + `<div class="modetag">${v.options.voyages ? "⛵ VOYAGES" : "CLASSIC"} · 🏁${v.options.vpToWin}</div>`;
+  }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
     `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span>Card<span class="cst">${costHtml(COST.card)}</span></button>`].join('');
@@ -560,7 +560,7 @@ function renderGame() {
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
-  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
+  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END<br>TURN</button>`;
   const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
@@ -568,20 +568,32 @@ function renderGame() {
   let wrap = document.getElementById('zoomer');
   if (!wrap || !document.querySelector('.game')) {
     $app.innerHTML = `<div class="game">
-      <div class="boardwrap" id="boardwrap"><div class="players" id="players"></div><div id="zoomer"></div>
+      <div class="boardwrap" id="boardwrap"><div id="zoomer"></div>
         <div id="confirm"></div><div id="banner"></div></div>
-      <div class="side" id="side"></div></div>`;
+      <div class="topstrip" id="topstrip"></div>
+      <div class="handcol" id="handcol"></div>
+      <div class="players" id="players"></div>
+      <div class="buildcol" id="side"></div>
+      <div class="logdock" id="logdock"></div></div>`;
     wrap = document.getElementById('zoomer');
     setupBoardGestures(document.getElementById('boardwrap'));
   }
   document.getElementById('players').innerHTML = playersHtml;
-  document.getElementById('side').innerHTML = `
-    <div class="topbar"><button class="btn tiny alt" data-act="menu">☰</button>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}${v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length) ? `<button class="btn tiny ${ui.mode === 'sail' ? 'gold' : 'alt'}" data-act="sail">⛵ Sail</button>` : ''}<span class="sp"></span><span class="muted">${S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) + ' ' : ''}${netBadge} 🏁${v.options.vpToWin}</span></div>
-    <div class="status"><div class="dice" id="statusdice">${ui.rolling ? '' : dice}</div><div class="txt">${st}<small>${sub || ''}</small></div></div>
-    <div class="hand">${RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 26)}</div><div class="nm">${RES_INFO[k].name}</div><div class="ct">${p.res[k]}</div></div>`).join('')}</div>
-    <div class="actions ${v.options.voyages ? 'five' : ''}">${buildBtns}</div>
-    <div class="actions2">${main}<button class="btn alt" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>⇄ Trade<small>offer / request</small></button><button class="btn alt" data-act="openCards">📜${p.dev.length ? ' ' + p.dev.length : ''}</button></div>
-    <div class="logbox" data-act="openLog">${lastLogs}<span class="logmore">History ⌃</span></div>`;
+  const code = S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) : '';
+  const sailBtn = v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length)
+    ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon('ship', p.color, 26)}</span>Sail</button>` : '';
+  document.getElementById('topstrip').innerHTML = `
+    <button class="btn tiny alt" data-act="menu" aria-label="Menu">☰</button>
+    <div class="dice" id="statusdice">${ui.rolling ? '' : dice}</div>
+    <div class="txt">${st}${sub ? `<small>${sub}</small>` : ''}</div>
+    ${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}
+    <div class="mode">${v.options.voyages ? '⛵ VOYAGES' : 'CLASSIC'} · 🏁${v.options.vpToWin}${code ? ` · ${code} ${netBadge}` : ''}</div>`;
+  document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('');
+  document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
+    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi tr">⇄</span>Trade</button>
+    <button class="bb" data-act="openCards"><span class="bi tr">📜</span>Cards${p.dev.length ? ' ' + p.dev.length : ''}</button>
+    <div class="mainbtn">${main}</div>`;
+  document.getElementById('logdock').innerHTML = `<div class="logbox" data-act="openLog">${lastLogs}<span class="logmore">History ⌃</span></div>`;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
@@ -614,17 +626,19 @@ function renderGame() {
 // ---------------- board gestures ----------------
 // The board fills the whole screen (panels float on top); fit leaves room for them.
 function boardFit() {
-  const bw = document.getElementById('boardwrap'), side = document.getElementById('side'), pl = document.getElementById('players');
+  const bw = document.getElementById('boardwrap');
   if (!bw) return null;
-  const W = bw.clientWidth, H = bw.clientHeight, portrait = H > W;
-  if (portrait) {
-    const top = pl ? pl.getBoundingClientRect().bottom - bw.getBoundingClientRect().top : 0;
-    const sideTop = side ? side.getBoundingClientRect().top - bw.getBoundingClientRect().top : H;
-    return { W, H, L: 4, R: 4, T: top + 4, B: Math.max(4, H - sideTop + 4) };
+  const R0 = bw.getBoundingClientRect(), W = bw.clientWidth, H = bw.clientHeight;
+  const box = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect() : null; };
+  const pl = box('players'), side = box('side'), top = box('topstrip'), hand = box('handcol');
+  if (H > W) {
+    const T = Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 4;
+    const lowest = Math.min(side ? side.top : R0.bottom, hand ? hand.top : R0.bottom);
+    return { W, H, L: 4, R: 4, T, B: Math.max(4, R0.bottom - lowest + 4) };
   }
-  const L = pl ? pl.getBoundingClientRect().right - bw.getBoundingClientRect().left + 2 : 0;
-  const R = side ? bw.getBoundingClientRect().right - side.getBoundingClientRect().left + 2 : 0;
-  return { W, H, L, R, T: 4, B: 4 };
+  const L = Math.max(pl ? pl.right : 0, hand ? hand.right : 0) - R0.left + 2;
+  const R = side ? R0.right - side.left + 2 : 0;
+  return { W, H, L, R, T: top ? top.bottom - R0.top + 2 : 4, B: 4 };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
 function applyZoom() {

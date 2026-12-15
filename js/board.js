@@ -375,12 +375,26 @@ export const VOYAGE_PRESETS = {
       tokens: [5, 8, 10, 10, 4, 6, 4, 11, 9, 3, 12, 5, 2, 8, 6, 11, 3, 9, 5, 5, 8, 3, 4] },
     { id: 'mist', name: 'Into the Mist', grid: ['.........', '..GHM..~~', '.HFGP..~~', '.PMDGH.~~', '.MFPP..~~', '..GFF..A.', '......MP.'],
       tokens: [5, 4, 3, 11, 8, 10, 8, 4, 2, 3, 9, 6, 10, 12, 5, 6, 11, 9, 3, 8, 5] },
+    { id: 'shores', name: 'Distant Shores', grid: ['..........', '..GMF...HA', '..GFHP...F', '.PFDMG....', '..MHHG..MP', '..PPF...A.', '......GM..', '..........'],
+      tokens: [4, 3, 8, 10, 9, 9, 10, 4, 5, 5, 6, 11, 2, 6, 12, 8, 11, 3, 5, 9, 5, 12, 4, 2, 3, 8] },
+    { id: 'fourwinds', name: 'Four Winds', starts: 2, grid: ['..........', '.PGP..PMA.', '.HHGH.FMA.', '..FM...GD.', '..........', '.PHF..PGF.', '.GGH.MFFM.', '..M...GP..'],
+      tokens: [3, 10, 6, 8, 10, 3, 9, 8, 11, 12, 9, 2, 4, 5, 4, 6, 11, 5, 11, 3, 8, 3, 4, 6, 2, 4, 8, 5, 11, 9, 12, 10] },
+    { id: 'mistway', name: 'Mistway', starts: 2, grid: ['.............', '.GGM.~~~.MHF.', '.MHPH.~~.PMHP', 'FGGP.~~~.FGFF', '.MFGF.~~.DMHP', '.GMP.~~~.HPD.', '.............'],
+      tokens: [8, 10, 6, 8, 12, 5, 11, 4, 3, 9, 3, 11, 4, 6, 5, 9, 10, 2, 10, 6, 3, 9, 3, 8, 4, 6, 11, 5, 10, 2, 12, 11, 9, 8],
+      fogPool: ['gold', 'gold', 'fields', 'pasture', 'forest', 'hills', 'mountains', 'mountains', 'pasture', 'forest', 'sea', 'sea', 'sea'] },
+    { id: 'sandbar', name: 'Sandbar Divide', grid: ['...........', '.PH.MG..HG.', '.HPFDFM..A.', 'PGGDHHF....', '.HFMDMP..M.', '.PG.FG..PA.', '...........'],
+      tokens: [8, 3, 8, 9, 3, 10, 2, 11, 4, 12, 11, 6, 10, 4, 9, 5, 6, 5, 6, 3, 10, 2, 12, 4, 9, 11, 5, 3, 5, 9] },
   ],
   extended: [
     { id: 'great', name: 'Great Voyages', grid: ['...........', '.FFHF...GM.', '.HPHMG.....', 'MMGFGD..~~A', '.FFPPHH.~~A', '.MGGGP.....', '..PPM...HP.', '...........'],
       tokens: [8, 4, 6, 3, 8, 5, 9, 3, 9, 5, 10, 6, 12, 4, 10, 2, 11, 11, 5, 11, 9, 3, 5, 6, 2, 10, 8, 4, 12, 8, 11, 4, 3, 6] },
     { id: 'far', name: 'Far Reaches', grid: ['......HA...', '.MGFP......', 'HMGPHG..~~.', '.PHDMGF.~~~', 'PMFMPH..~~A', '.MFGFP...HM', '..HGF......', '......FM...'],
       tokens: [11, 6, 6, 4, 5, 3, 4, 10, 11, 9, 12, 8, 3, 8, 2, 5, 9, 10, 2, 10, 10, 9, 6, 5, 6, 5, 4, 3, 11, 9, 4, 3, 11, 8, 8, 12] },
+    { id: 'mistway', name: 'Mistway', starts: 2, grid: ['.............', '.GGM.~~~.MHF.', '.MHPH.~~.PMHP', 'FGGP.~~~.FGFF', '.MFGF.~~.DMHP', '.GMP.~~~.HPD.', '.............'],
+      tokens: [8, 10, 6, 8, 12, 5, 11, 4, 3, 9, 3, 11, 4, 6, 5, 9, 10, 2, 10, 6, 3, 9, 3, 8, 4, 6, 11, 5, 10, 2, 12, 11, 9, 8],
+      fogPool: ['gold', 'gold', 'fields', 'pasture', 'forest', 'hills', 'mountains', 'mountains', 'pasture', 'forest', 'sea', 'sea', 'sea'] },
+    { id: 'sandbar', name: 'Sandbar Divide', grid: ['...........', '.PH.MG..HG.', '.HPFDFM..A.', 'PGGDHHF....', '.HFMDMP..M.', '.PG.FG..PA.', '...........'],
+      tokens: [8, 3, 8, 9, 3, 10, 2, 11, 4, 12, 11, 6, 10, 4, 9, 5, 6, 5, 6, 3, 10, 2, 12, 4, 9, 11, 5, 3, 5, 9] },
   ],
 };
 TERRAIN.gold = { name: 'Gold Vein', res: null, gold: true };
@@ -419,9 +433,11 @@ function presetVoyages(spec, preset, mapType, seed) {
     comps.push(comp);
   }
   comps.sort((a, b) => b.length - a.length);
-  comps.forEach((c, i) => c.forEach(id => { g.hexes[id].island = i; }));
+  const starts = preset.starts || 1;
+  comps.forEach((c, i) => c.forEach(id => { g.hexes[id].island = i < starts ? 0 : i - starts + 1; }));
   g.hexes.forEach(h => { if (h.terrain === 'fog') h.island = 99; });
-  const home = comps[0];
+  const home = comps.slice(0, starts).flat();
+  if (preset.fogPool) spec = { ...spec, fogPool: preset.fogPool };
   const fog = g.hexes.filter(h => h.terrain === 'fog').map(h => h.id);
   let hs = 7; for (const ch of preset.id) hs = hs * 31 + ch.charCodeAt(0) >>> 0;
   return voyageFinish(g, spec, { name: preset.name, layout, home, fog, mapType, harborRnd: makeRng(hs), rnd: makeRng(seed) });

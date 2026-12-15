@@ -385,3 +385,54 @@ body, .game {
 .logbox { padding-right: 8px; padding-bottom: 14px; }
 .logmore { top: auto; bottom: 2px; right: 8px; }
 .logbox { max-height: 70px !important; min-height: 60px; line-height: 1.25; }
+
+/* ---------- v4 layout (Jake's markup): top strip, left resource column, right build column, log bottom-left ---------- */
+.topstrip { position: absolute; z-index: 5; top: calc(5px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  max-width: calc(100% - 2 * (190px + var(--sal))); padding: 3px 10px 3px 4px; border-radius: 12px; color: #fff;
+  background: linear-gradient(180deg, rgba(28,58,90,.92), rgba(16,38,62,.92)); box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 0 0 1.5px rgba(160,200,240,.35); }
+.topstrip .btn.tiny { min-height: 28px; padding: 2px 9px; }
+.topstrip .dice { display: flex; gap: 3px; }
+.topstrip .dice .die { width: 26px; height: 26px; padding: 4px; border-radius: 6px; }
+.topstrip .dice .die i { width: 5px; height: 5px; }
+.topstrip .txt { font-family: var(--serif); font-weight: 800; font-size: 14px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topstrip .txt small { display: block; font-family: system-ui, sans-serif; font-weight: 500; font-size: 10.5px; color: #b8cadb; overflow: hidden; text-overflow: ellipsis; }
+.topstrip .mode { font-size: 10px; font-weight: 800; letter-spacing: .4px; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,.28); white-space: nowrap; }
+.handcol { position: absolute; z-index: 4; left: calc(5px + var(--sal)); top: calc(5px + var(--sat)); width: 50px; display: flex; flex-direction: column; gap: 4px; }
+.handcol .rc { padding: 3px 0 2px; min-height: 0; }
+.handcol .rc .ct { font-size: 15px; }
+.handcol .rc .nm { display: block !important; font-size: 7px; }
+.players { top: calc(5px + var(--sat)) !important; left: calc(60px + var(--sal)) !important; bottom: auto !important; width: 112px !important; gap: 4px; z-index: 4; }
+.pchip { grid-template-columns: 26px 1fr auto !important; padding: 2px 6px 2px 3px; border-radius: 9px; column-gap: 4px; }
+.pchip .av, .pchip .av .portrait { width: 26px !important; height: 26px !important; }
+.pchip .n { font-size: 10px !important; }
+.pchip .vp { font-size: 15px !important; }
+.pchip .st { font-size: 9.5px; gap: 3px; }
+.buildcol { position: absolute; z-index: 4; right: calc(5px + var(--sar)); top: calc(5px + var(--sat)); bottom: calc(5px + var(--sab)); width: 62px;
+  display: flex; flex-direction: column; gap: 4px; padding: 5px 4px; border-radius: 14px; overflow-y: auto;
+  background: linear-gradient(180deg, rgba(28,58,90,.9), rgba(16,38,62,.9)); box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1.5px rgba(160,200,240,.35); }
+.buildcol .bb { min-height: 0; flex: 0 0 auto; padding: 3px 0 2px; font-size: 8.5px; }
+.buildcol .bb .cst { display: none; }
+.buildcol .bb .picon { width: 26px; height: 26px; }
+.buildcol .bb .bi.tr { font-size: 18px; line-height: 26px; height: 26px; }
+.buildcol .mainbtn { margin-top: auto; }
+.buildcol .mainbtn .btn { width: 100%; min-height: 54px; padding: 4px 2px; font-size: 12px; line-height: 1.1; border-radius: 10px; }
+.logdock { position: absolute; z-index: 4; left: calc(5px + var(--sal)); bottom: calc(5px + var(--sab)); width: min(250px, 34vw); }
+.logdock .logbox { margin: 0; border-radius: 10px; background: rgba(10,28,46,.82); box-shadow: 0 4px 12px rgba(0,0,0,.4); font-size: 11px; max-height: 62px !important; min-height: 0; }
+@media (max-height: 400px) {
+  .handcol .rc .ic .ricon { width: 20px; height: 20px; }
+  .handcol .rc .nm { display: none !important; }
+  .buildcol .bb { font-size: 7.5px; padding: 2px 0 1px; }
+  .buildcol .bb .picon { width: 24px; height: 24px; }
+  .buildcol .mainbtn .btn { min-height: 44px; font-size: 11px; }
+}
+@media (orientation: portrait) {
+  .topstrip { left: 5px; right: 5px; transform: none; max-width: none; }
+  .players { top: 52px !important; left: 5px !important; right: 5px !important; width: auto !important; flex-direction: row; }
+  .handcol { top: auto; bottom: 74px; left: 5px; right: 5px; width: auto; flex-direction: row; }
+  .handcol .rc { flex: 1; }
+  .buildcol { top: auto; bottom: 5px; left: 5px; right: 5px; width: auto; height: 64px; flex-direction: row; overflow-x: auto; }
+  .buildcol .bb { flex: 1; }
+  .buildcol .mainbtn { margin: 0 0 0 auto; flex: 1.4; }
+  .buildcol .mainbtn .btn { min-height: 0; height: 100%; }
+  .logdock { bottom: 140px; width: 60vw; }
+}
