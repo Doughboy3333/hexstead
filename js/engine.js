@@ -46,6 +46,37 @@ function rescueCheck(state, pid, verts) {
     log(state, `🛟 ${p.name} rescues a stranded crew (+1 point)!`, { kind: 'bonus', pid });
   }
 }
+// Isle Landmarks (Voyages only): weaver hamlets make cloth, pirate forts can be stormed, a lighthouse wonder.
+export const LIGHT_STAGES = [{ clay: 2, ore: 1 }, { timber: 2, ore: 2 }, { grain: 2, wool: 2 }, { ore: 3, clay: 2 }];
+COST.storm = { ore: 1, grain: 1 };
+function placeLandmarks(board, rnd, taken) {
+  const B = board;
+  const used = new Set(taken);
+  const cand = B.vertices.filter(v => v.hexes.some(h => B.hexes[h].island > 0 && isLand(B.hexes[h].terrain)) && v.hexes.some(h => B.hexes[h].terrain === 'sea'));
+  const pickN = (n, avoidIsl) => {
+    const out = [];
+    for (let t = 0; t < 300 && out.length < n && cand.length; t++) {
+      const v = cand[Math.floor(rnd() * cand.length)];
+      if (used.has(v.id) || v.adj.some(a => used.has(a))) continue;
+      const isl = B.hexes[v.hexes.find(h => B.hexes[h].island > 0)].island;
+      if (out.some(o => o.isl === isl) || avoidIsl.has(isl)) continue;
+      out.push({ v: v.id, isl }); used.add(v.id);
+    }
+    return out;
+  };
+  const tokens = [4, 5, 9, 10]; shuffle(tokens, rnd);
+  const hamlets = pickN(2, new Set()).map((o, i) => ({ v: o.v, token: tokens[i] }));
+  const forts = pickN(2, new Set()).map(o => ({ v: o.v, hits: 0 }));
+  return { hamlets, forts };
+}
+export function shipTouches(state, pid, v) {
+  return state.board.vertices[v].edges.some(e => state.ships[e] === pid);
+}
+export function stormable(state, pid) {
+  if (!state.options.isles) return [];
+  return state.forts.filter(f => shipTouches(state, pid, f.v)).map(f => f.v);
+}
+export const clothVP = p => Math.floor((p.cloth || 0) / 2);
 export const sailMoves = (state, pid) => (state.players[pid].swift ? 2 : 1);
 export const edgeCost = (state, e) => (state.rivers && state.rivers.includes(+e)) ? COST_BRIDGE : COST.road;
 function makeRiver(board, rnd) {
@@ -175,6 +206,7 @@ export function createGame(opts) {
     shipsLeft: voyages ? PIECES.ship : 0, charters: [], longest: 0,
     ...(opts.caravans ? { coins: 0 } : {}),
     ...(opts.fleets && voyages ? { rescues: 0, lifted: 0, swift: false } : {}),
+    ...(opts.isles && voyages ? { cloth: 0, light: 0, fortsTaken: 0 } : {}),
     ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX } : {}),
   }));
   const bank = {}; for (const k of RES) bank[k] = spec.bank;
@@ -185,7 +217,7 @@ export function createGame(opts) {
   const state = {
     v: 1, seed, rng: seed ^ 0x9e3779b9,
     options: {
-      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0) + (opts.caravans ? 1 : 0) + (opts.fleets && voyages ? 2 : 0)), voyages, wardens: !!opts.wardens, caravans: !!opts.caravans, fleets: !!(opts.fleets && voyages),
+      vpToWin: opts.vpToWin || ((voyages ? 12 : 10) + (opts.wardens ? 2 : 0) + (opts.caravans ? 1 : 0) + (opts.fleets && voyages ? 2 : 0) + (opts.isles && voyages ? 2 : 0)), voyages, wardens: !!opts.wardens, caravans: !!opts.caravans, fleets: !!(opts.fleets && voyages), isles: !!(opts.isles && voyages),
       friendlyBandit: !!opts.friendlyBandit,
       extraBuild: opts.extraBuild ?? (n >= 5),
     },
@@ -193,6 +225,7 @@ export function createGame(opts) {
     buildings: {}, roads: {}, ships: {},
     rivers: opts.caravans ? makeRiver(board, rnd) : [], camels: [], camelBy: [], oasis: opts.caravans ? caravanStart(board) : null, purse: null, caravanMaster: null, coinBuys: 0,
     castaways: opts.fleets && voyages ? placeCastaways(board, rnd) : [], cartographer: null,
+    hamlets: [], forts: [], lightFirst: null, stormed: false,
     wardens: {}, raid: opts.wardens ? { pos: 0, last: null } : null, hallCharter: { market: null, scholar: null, guard: null },
     bandit: board.banditStart, raider: voyages ? board.raiderStart : null, fogPool, boardVer: 0, goldPick: null,
     phase: 'setup',
@@ -204,6 +237,7 @@ export function createGame(opts) {
     longestRoad: null, largestArmy: null,
     winner: null, log: [], rollHist: {}, seq: 0, botTurn: {},
   };
+  if (state.options.isles) Object.assign(state, placeLandmarks(board, makeRng(seed ^ 0x51e), state.castaways));
   log(state, `New game on ${board.name}. ${players[order[0]].name} places first.`);
   return state;
 }
@@ -233,6 +267,7 @@ export const landHex = (state, h) => isLand(state.board.hexes[h].terrain);
 const seaHex = (state, h) => state.board.hexes[h].terrain === 'sea';
 export function vertexFree(state, v) {
   if (state.buildings[v] || (state.wardens && state.wardens[v])) return false;
+  if (state.forts && state.forts.some(f => f.v === v)) return false;
   return state.board.vertices[v].adj.every(a => !state.buildings[a]);
 }
 function touchesOwnRoad(state, pid, v) {
@@ -379,6 +414,8 @@ export function visibleVP(state, pid) {
   if (state.caravanMaster === pid) vp += 1;
   vp += state.players[pid].rescues || 0;
   if (state.cartographer === pid) vp += 2;
+  const pp = state.players[pid];
+  if (state.options && state.options.isles) { vp += clothVP(pp); if (pp.light >= 4) vp += 2; if (state.lightFirst === pid) vp += 1; }
   if (state.hallCharter) for (const k in state.hallCharter) if (state.hallCharter[k] === pid) vp += 2;
   if (state.longestRoad === pid) vp += 2;
   if (state.largestArmy === pid) vp += 2;
@@ -601,6 +638,15 @@ const ACTIONS = {
     });
     for (const o of Object.keys(gold)) parts.push(`${state.players[o].name}: ${gold[o]} gold`);
     log(state, `${p.name} rolls ${sum}.${parts.length ? ' ' + parts.join(' · ') : ' Nothing produced.'}`, { kind: 'roll', dice: state.dice, pid, gains, hexes: state.board.hexes.filter(h => h.token === sum && h.id !== state.bandit).map(h => h.id) });
+    if (state.options.isles) for (const hm of state.hamlets) {
+      if (hm.token !== sum) continue;
+      const who = new Set();
+      const b = state.buildings[hm.v]; if (b) who.add(b.owner);
+      for (const a of state.board.vertices[hm.v].adj) { const bb = state.buildings[a]; if (bb) who.add(bb.owner); }
+      for (const e of state.board.vertices[hm.v].edges) if (state.ships[e] !== undefined) who.add(state.ships[e]);
+      for (const o of who) { state.players[o].cloth++; }
+      if (who.size) log(state, `🧵 The weavers trade cloth with ${[...who].map(o => state.players[o].name).join(', ')}.`, { kind: 'cloth' });
+    }
     state.phase = 'main';
     if (Object.keys(gold).length) { state.goldPick = gold; state.phase = 'gold'; }
     return ok();
@@ -655,6 +701,29 @@ const ACTIONS = {
     } else log(state, msg + '.', { kind: 'bandit', hex });
     state.phase = state.returnPhase || 'main';
     state.returnPhase = null;
+    return ok();
+  },
+  stormFort(state, pid, { at }) {
+    if (!isTurn(state, pid) || state.phase !== 'main') return err('Not now');
+    if (state.stormed) return err('One attack per turn');
+    if (!stormable(state, pid).includes(at)) return err('Bring a ship next to the fort first');
+    const p = state.players[pid];
+    if (!hasRes(p.res, COST.storm)) return err('Storming costs 1 ore and 1 grain');
+    payRes(state, p, COST.storm); state.stormed = true;
+    const f = state.forts.find(x => x.v === at);
+    const d = 1 + Math.floor(rand(state) * 6);
+    if (d >= 4) {
+      f.hits++;
+      if (f.hits >= 2) {
+        state.forts = state.forts.filter(x => x !== f);
+        p.fortsTaken++;
+        if (p.villagesLeft) { state.buildings[at] = { owner: pid, type: 'village' }; p.villagesLeft--; charter(state, pid, at); rescueCheck(state, pid, [at]); }
+        const got = [];
+        for (let i = 0; i < 2; i++) { const pool = RES.filter(k => state.bank[k] > 0); if (!pool.length) break; const k = pool[Math.floor(rand(state) * pool.length)]; p.res[k]++; state.bank[k]--; got.push(k); }
+        log(state, `🏴‍☠️ ${p.name} captures a pirate fort (rolled ${d})! It becomes their village, with ${got.join(' and ') || 'no'} plunder.`, { kind: 'build', pid, v: at });
+        updateLongestRoad(state);
+      } else log(state, `⚔️ ${p.name} storms a pirate fort and breaches the wall (rolled ${d}). One more hit takes it.`, { kind: 'card', pid });
+    } else log(state, `⚔️ ${p.name} storms a pirate fort but is driven back (rolled ${d}).`, { kind: 'card', pid });
     return ok();
   },
   chaseBandit(state, pid, { at }) {
@@ -719,6 +788,18 @@ const ACTIONS = {
       const type = state.deck.pop();
       p.dev.push({ type, turn: state.turn });
       log(state, `${p.name} buys a fortune card.`, { kind: 'buycard', secretCard: type, pid });
+      return ok();
+    }
+    if (what === 'light') {
+      if (!state.options.isles) return err('Not in this game');
+      if (p.light >= 4) return err('Your lighthouse is finished');
+      if (!Object.keys(state.buildings).some(v => state.buildings[v].owner === pid && state.board.vertices[v].harbor)) return err('Needs a village or town on a harbor');
+      const c = LIGHT_STAGES[p.light];
+      if (!hasRes(p.res, c)) return err('Not enough resources');
+      payRes(state, p, c); p.light++;
+      let extra = '';
+      if (p.light === 4) { extra = ' The lighthouse is lit (+2 points)'; if (state.lightFirst === null) { state.lightFirst = pid; extra += ', first in the realm (+1 more)'; } }
+      log(state, `🗼 ${p.name} builds lighthouse stage ${p.light}.${extra}`, { kind: 'build', pid });
       return ok();
     }
     if (what === 'swift') {
@@ -928,7 +1009,7 @@ function nextTurn(state) {
   state.current = state.turnOrder[(i + 1) % state.turnOrder.length];
   state.turn++;
   state.phase = 'roll'; state.rolled = false; state.devPlayed = false; state.dice = null; state.offer = null;
-  state.shipMoved = false; state.coinBuys = 0;
+  state.shipMoved = false; state.coinBuys = 0; state.stormed = false;
   state.botTurn = {};
   log(state, `${state.players[state.current].name}'s turn.`, { kind: 'turn', pid: state.current });
 }

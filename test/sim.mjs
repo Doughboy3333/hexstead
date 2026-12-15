@@ -24,15 +24,15 @@ for (const t of ['standard', 'extended']) {
   console.log(t, 'hexes', b.hexes.length, 'vertices', b.vertices.length, 'edges', b.edges.length, 'harbors', b.harbors.length);
 }
 
-const WONLY = process.argv.includes('--wardens'), CONLY = process.argv.includes('--caravans'), FONLY = process.argv.includes('--fleets');
+const WONLY = process.argv.includes('--wardens'), CONLY = process.argv.includes('--caravans'), FONLY = process.argv.includes('--fleets'), IONLY = process.argv.includes('--isles');
 for (let g = 0; g < N; g++) {
   const n = 2 + (g % 5);
   const diffs = ['easy', 'medium', 'hard'];
   const players = Array.from({ length: n }, (_, i) => ({ name: 'Bot' + i, color: 'c' + i, kind: 'bot', difficulty: diffs[(i + g) % 3] }));
-  const mode = FONLY || g % 2 ? 'voyages' : 'classic';
+  const mode = FONLY || IONLY || g % 2 ? 'voyages' : 'classic';
   const plist = (mode === 'voyages' ? VOYAGE_PRESETS : PRESETS)[n >= 5 ? 'extended' : 'standard'];
   const usePreset = g % 3 !== 2;
-  const s = createGame({ players, seed: 1000 + g, mode, mapMode: usePreset ? 'preset' : (g % 6 === 2 ? 'wild' : 'balanced'), presetId: usePreset ? plist[g % plist.length].id : null, friendlyBandit: g % 4 === 0, wardens: WONLY || g % 3 === 1, caravans: CONLY || g % 4 === 3, fleets: FONLY || g % 3 === 0 });
+  const s = createGame({ players, seed: 1000 + g, mode, mapMode: usePreset ? 'preset' : (g % 6 === 2 ? 'wild' : 'balanced'), presetId: usePreset ? plist[g % plist.length].id : null, friendlyBandit: g % 4 === 0, wardens: WONLY || g % 3 === 1, caravans: CONLY || g % 4 === 3, fleets: FONLY || g % 3 === 0, isles: IONLY || g % 2 === 1 });
   let steps = 0, stuck = 0;
   while (s.phase !== 'over' && steps < 20000) {
     steps++;
@@ -62,6 +62,13 @@ for (let g = 0; g < N; g++) {
   wins[s.players[s.winner].difficulty]++;
   stats.ships += Object.keys(s.ships).length; stats.charters += s.players.reduce((a, p) => a + p.charters.length, 0);
   stats.reveals += s.boardVer;
+  if (s.options.isles) {
+    stats.iGames = (stats.iGames || 0) + 1;
+    stats.cloth = (stats.cloth || 0) + s.players.reduce((a, p) => a + p.cloth, 0);
+    stats.fortsTaken = (stats.fortsTaken || 0) + s.players.reduce((a, p) => a + p.fortsTaken, 0);
+    stats.lights = (stats.lights || 0) + s.players.filter(p => p.light >= 4).length;
+    stats.lightStages = (stats.lightStages || 0) + s.players.reduce((a, p) => a + p.light, 0);
+  }
   if (s.options.fleets) {
     stats.fGames = (stats.fGames || 0) + 1;
     stats.rescues = (stats.rescues || 0) + s.players.reduce((a, p) => a + p.rescues, 0);

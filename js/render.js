@@ -442,6 +442,29 @@ export function renderBoard(view, ui) {
     out += `<g pointer-events="none"><path d="${d}" fill="none" stroke="#2f6f9a" stroke-width="20" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#5db8e8" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#bfe9ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 14" opacity=".8"/></g>`;
     if (view.roads[eid] !== undefined) { const s1 = seg(eid, 0.18); out += `<g pointer-events="none"><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#8d8577" stroke-width="24" stroke-linecap="round"/><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#bdb4a2" stroke-width="18" stroke-linecap="round" stroke-dasharray="6 3"/></g>`; }
   }
+  for (const hm of view.hamlets || []) {
+    const v = b.vertices[hm.v], x = v.x * S, y = v.y * S;
+    const hot = view.dice && view.dice[0] + view.dice[1] === hm.token;
+    out += `<g transform="translate(${x.toFixed(1)} ${(y - 12).toFixed(1)}) scale(1.5)" pointer-events="none">
+      <ellipse cx="0" cy="12" rx="18" ry="5" fill="rgba(0,0,0,.28)"/>
+      <path d="M-14 11 L-14 -2 L0 -14 L14 -2 L14 11 Z" fill="#e9d2a0" stroke="#4a2e16" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M-17 -1 L0 -17 L17 -1" fill="none" stroke="#a5582a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M-9 0 H9 M-9 4 H9 M-9 8 H9" stroke="#7a4fb0" stroke-width="2.2"/><path d="M-6 -2 V10 M0 -2 V10 M6 -2 V10" stroke="#d0485a" stroke-width="1.6"/>
+      <circle cx="16" cy="-14" r="9" fill="${hot ? '#fff3b0' : '#f6ecd6'}" stroke="${hot ? '#f0b020' : '#7a5a2a'}" stroke-width="${hot ? 2.6 : 1.6}"/><text x="16" y="-10.3" text-anchor="middle" font-size="11" font-weight="900" font-family="Georgia,serif" fill="#2a1a0a">${hm.token}</text></g>`;
+  }
+  for (const f of view.forts || []) {
+    const v = b.vertices[f.v], x = v.x * S, y = v.y * S;
+    const can = ui.stormable && ui.stormable.includes(f.v);
+    const sel = pend && pend.kind === 'fort' && pend.id === f.v;
+    out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : 'pointer-events="none"'} class="${sel ? 'ghost' : ''}" transform="translate(${x.toFixed(1)} ${(y - 14).toFixed(1)}) scale(1.6)">
+      ${can ? `<circle cx="0" cy="0" r="22" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="2.5" stroke-dasharray="5 4"/>` : ''}
+      <ellipse cx="0" cy="12" rx="17" ry="5" fill="rgba(0,0,0,.3)"/>
+      <path d="M-12 12 L-12 -6 L12 -6 L12 12 Z" fill="#8d8577" stroke="#2b2620" stroke-width="1.6"/>
+      <path d="M-13 -6 V-11 H-8 V-7 H-3 V-11 H3 V-7 H8 V-11 H13 V-6 Z" fill="#a69e8f" stroke="#2b2620" stroke-width="1.4"/>
+      <path d="M-4 12 V4 Q0 0 4 4 V12 Z" fill="#2b2620"/>
+      <path d="M0 -11 V-26" stroke="#2b2620" stroke-width="2"/><path d="M0 -26 L14 -22 L0 -17 Z" fill="#1d1d1d" stroke="#000" stroke-width=".8"/><circle cx="6" cy="-21.5" r="1.8" fill="#fff"/>
+      ${f.hits ? `<path d="M-10 -2 L-4 4 M-4 -2 L-10 4" stroke="#ffd65a" stroke-width="2.4" stroke-linecap="round"/>` : ''}</g>`;
+  }
   for (const cv of view.castaways || []) {
     const v = b.vertices[cv], x = v.x * S, y = v.y * S;
     out += `<g class="castaway" transform="translate(${x.toFixed(1)} ${(y - 10).toFixed(1)}) scale(1.6)" pointer-events="none">

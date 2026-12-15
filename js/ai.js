@@ -3,6 +3,7 @@ import { RES, TERRAIN, PIPS, isLand } from './board.js';
 import {
   COST, sumRes, harborRatios, legalVillages, legalRoads, legalTowns, legalShips, canRoad, canShip, vertexFree,
   stealTargets, banditAllowed, totalVP, visibleVP,
+  LIGHT_STAGES, stormable,
   edgeCost, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
 } from './engine.js';
@@ -57,6 +58,10 @@ function vertexScore(state, pid, v, tier) {
     kinds.add(r);
   }
   if (state.castaways && state.castaways.includes(v)) s += tier >= 2 ? 6 : 3;
+  if (state.options.isles) {
+    if (state.hamlets.some(h => h.v === v || state.board.vertices[h.v].adj.includes(v))) s += tier >= 2 ? 3 : 1;
+    if (state.forts.some(f => state.board.vertices[f.v].adj.includes(v))) s += tier >= 2 ? 2.5 : 1;
+  }
   if (vert.harbor && tier >= 2) {
     if (vert.harbor === 'any') s += 1.2;
     else s += prod[vert.harbor] >= 5 ? 2.5 : 0.6;
@@ -432,6 +437,12 @@ function decideTurn(state, pid) {
 // Rivers & Caravans: spend coins on what the goal is missing, send caravans past your own buildings.
 function caravanMove(state, pid, tier, memo) {
   const p = state.players[pid];
+  if (state.options.isles && state.phase === 'main' && state.current === pid) {
+    const st = stormable(state, pid);
+    if (st.length && !state.stormed && has(p.res, COST.storm) && (tier >= 2 || rnd() < 0.5)) return { type: 'stormFort', at: st[0] };
+    const hasHarbor = Object.keys(state.buildings).some(v => state.buildings[v].owner === pid && state.board.vertices[v].harbor);
+    if (hasHarbor && p.light < 4 && has(p.res, LIGHT_STAGES[p.light]) && sumRes(p.res) - sumRes(LIGHT_STAGES[p.light]) >= (tier >= 3 ? 1 : 3) && (memo.light || 0) < 1) { memo.light = 1; return { type: 'build', what: 'light' }; }
+  }
   if (state.options.fleets && !p.swift && has(p.res, COST.swift) && sumRes(p.res) >= (tier >= 3 ? 5 : 7) && Object.keys(state.ships).length) return { type: 'build', what: 'swift' };
   if (!state.options.caravans) return null;
   const g = goal(state, pid);
