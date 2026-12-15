@@ -539,3 +539,93 @@ body, .game {
 .seat .seg { flex: none; }
 .seat .seg button { padding: 3px 5px; font-size: 11px; }
 .seat .nm { min-width: 40px; }
+/* v3.8.1: keep the page itself from ever scrolling (focus on hidden inputs used to shift everything up) */
+.xcard { position: relative; }
+.xcard input { left: 0; top: 0; width: 1px; height: 1px; margin: 0; }
+#app { overflow: hidden; position: relative; }
+/* v3.8.1: side columns always fit the screen height (buttons share the space instead of overflowing) */
+.buildcol { overflow: hidden; gap: 3px; }
+.buildcol .bb { flex: 1 1 0; min-height: 0; max-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1px 0; overflow: hidden; line-height: 1; }
+.buildcol .bb .bi { display: flex; align-items: center; justify-content: center; height: auto; }
+.buildcol .bb .picon { width: clamp(14px, 6.4vh, 26px) !important; height: clamp(14px, 6.4vh, 26px) !important; }
+.buildcol .bb .bi.tr { font-size: clamp(12px, 4.6vh, 18px); line-height: 1; height: auto; }
+.buildcol .bb .cst.rd { font-size: 7.5px; margin-top: 0; }
+.buildcol .mainbtn { flex: 0 0 auto; margin-top: 2px; }
+.buildcol .mainbtn .btn { min-height: clamp(34px, 12vh, 54px); }
+.handcol { bottom: calc(36px + var(--sab)); display: flex; flex-direction: column; }
+.handcol .rc { flex: 1 1 0; min-height: 0; max-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 1px 0; }
+.handcol .rc .ic .ricon, .handcol .rc .ic svg { width: clamp(13px, 5.6vh, 24px); height: clamp(13px, 5.6vh, 24px); }
+.handcol .rc .ct { font-size: clamp(11px, 4.2vh, 15px); line-height: 1.05; }
+@media (max-height: 300px) { .buildcol .bb { font-size: 6.5px; } .handcol .rc .nm { display: none !important; } }
+@media (orientation: portrait) { .handcol { bottom: 74px; display: flex; flex-direction: row; } .handcol .rc { max-height: none; } .buildcol .bb { max-height: none; } }
+
+/* ---------- v3.9 HUD (Jake's mockup): slate top roster + goal tab, slate resource rail, labeled action dock, bottom ticker ---------- */
+:root { --slate: linear-gradient(180deg, rgba(36,52,70,.93), rgba(20,32,46,.93)); --slate-edge: inset 0 0 0 1.5px rgba(170,200,230,.28), 0 6px 18px rgba(0,0,0,.45); --dockw: clamp(104px, 15vw, 150px); }
+.topbar { left: calc(5px + var(--sal)); right: calc(5px + var(--sar)); top: calc(4px + var(--sat)); gap: 8px; align-items: stretch; height: 44px; }
+.topbar .menub { width: 50px; height: 44px; min-height: 0; border-radius: 10px; font-size: 20px; background: var(--slate); color: #f2ead8; box-shadow: var(--slate-edge); border: 0; }
+.topbar .players { background: var(--slate); box-shadow: var(--slate-edge); border-radius: 12px; padding: 4px 6px; gap: 6px; justify-content: center; }
+.topbar .pchip { max-width: 220px; height: 36px; padding: 0 0 0 3px; gap: 6px; border-radius: 9px; overflow: hidden; }
+.topbar .pchip .av { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.15) !important; box-shadow: 0 0 0 2px rgba(255,255,255,.5) !important; overflow: hidden; }
+.topbar .pchip .av svg, .topbar .pchip .av .portrait { width: 30px !important; height: 30px !important; }
+.topbar .pchip .pn { font-size: 12px; }
+.topbar .pchip .pn small { font-size: 10px; }
+.topbar .pchip .vp { align-self: stretch; display: flex; align-items: center; gap: 2px; padding: 0 9px 0 14px; font-size: 17px; color: #ffe9a8; background: rgba(0,0,0,.22); clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }
+.topbar .pchip .vp small { display: inline; font: 800 11px system-ui, sans-serif; color: #ffe9a8; opacity: 1; }
+.topbar .dice { align-self: center; }
+.topbar .dice:empty { display: none; }
+.topstrip { top: calc(48px + var(--sat)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 2 * var(--dockw) - 30px); padding: 2px 14px 4px; gap: 10px; border-radius: 0 0 14px 14px; background: var(--slate); box-shadow: var(--slate-edge); }
+.topstrip .goal { flex: none; font: 900 13px/1.3 system-ui, sans-serif; letter-spacing: .6px; color: #f1cf6e; }
+.topstrip .txt { font-size: 11.5px; color: #e8eef5; }
+.topstrip .txt b { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 800; }
+.topstrip .txt .sub { font-size: 10.5px; }
+.handcol { top: calc(54px + var(--sat)); bottom: calc(8px + var(--sab)); width: 56px; gap: 0; padding: 4px 0; border-radius: 12px; background: var(--slate); box-shadow: var(--slate-edge); }
+.handcol .rc { background: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0; border-bottom: 1px solid rgba(255,255,255,.1) !important; max-height: 74px; color: #fff; }
+.handcol .rc:last-child { border-bottom: 0 !important; }
+.handcol .rc.zero { opacity: .55; }
+.handcol .rc .nm { display: block !important; order: 1; font: 800 8px/1 system-ui, sans-serif; letter-spacing: .5px; text-transform: uppercase; color: #c9d6e3; margin-top: 1px; }
+.handcol .rc .ic { order: 0; }
+.handcol .rc .ct { order: 2; font-size: clamp(13px, 5vh, 19px); font-weight: 900; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.buildcol { top: calc(54px + var(--sat)); width: var(--dockw); padding: 5px; gap: 4px; border-radius: 12px; background: var(--slate); box-shadow: var(--slate-edge); }
+.buildcol .bb { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 2px 6px; max-height: 48px; text-align: left; border-radius: 9px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); color: #f4f0e6; font-size: 10px; }
+.buildcol .bb.on { background: rgba(241,207,110,.25); box-shadow: inset 0 0 0 2px #f1cf6e; }
+.buildcol .bb[disabled] { opacity: .45; }
+.buildcol .bb .bi { flex: none; width: clamp(18px, 7vh, 28px); }
+.buildcol .bb .bl { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.buildcol .bb .bl b { font: 800 clamp(9px, 3.2vh, 12px)/1.05 system-ui, sans-serif; letter-spacing: .4px; text-transform: uppercase; white-space: nowrap; }
+.buildcol .bb .cst { display: flex !important; gap: 0; align-items: center; font: 600 8.5px/1 system-ui, sans-serif; color: #c9d6e3; white-space: nowrap; overflow: hidden; }
+.buildcol .bb .cst .ricon { width: 11px; height: 11px; }
+.buildcol .bb .cst.rd { display: flex !important; font-size: 8.5px; }
+.buildcol .mainbtn .btn { min-height: clamp(30px, 11vh, 46px); font-size: clamp(11px, 3.6vh, 14px); letter-spacing: .5px; }
+.buildcol .mainbtn .btn.gold { background: linear-gradient(180deg, #f6d36b, #d9a531); color: #3a2506; }
+.logdock { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(4px + var(--sab)); width: min(560px, calc(100% - 2 * var(--dockw) - 40px)); max-width: none; }
+.logbox2 { align-items: center; padding: 4px 6px 4px 12px; border-radius: 10px 10px 8px 8px; background: var(--slate); box-shadow: var(--slate-edge); font-size: 11.5px; }
+.logbox2.open { align-items: flex-end; }
+.logtog { width: auto; height: auto; padding: 3px 8px; font: 700 10.5px system-ui, sans-serif; color: #c9d6e3; background: rgba(255,255,255,.08); white-space: nowrap; }
+@media (max-height: 380px) {
+  .topbar { height: 40px; } .topbar .menub { height: 40px; width: 44px; } .topbar .pchip { height: 32px; }
+  .topbar .pchip .av, .topbar .pchip .av svg, .topbar .pchip .av .portrait { width: 26px !important; height: 26px !important; }
+  .topstrip { top: calc(44px + var(--sat)); }
+  .handcol, .buildcol { top: calc(50px + var(--sat)); }
+  .buildcol .bb .cst { font-size: 7.5px; }
+}
+@media (max-height: 320px) { .buildcol .bb .cst { display: none !important; } .handcol .rc .nm { display: none !important; } }
+@media (orientation: portrait) {
+  .topbar { height: auto; flex-wrap: wrap; }
+  .topstrip { top: calc(52px + var(--sat)); max-width: calc(100% - 10px); }
+  .handcol { top: auto; bottom: 74px; height: 56px; width: auto; left: 5px; right: 5px; flex-direction: row; }
+  .handcol .rc { border-bottom: 0 !important; border-right: 1px solid rgba(255,255,255,.1) !important; }
+  .buildcol { top: auto; width: auto; height: 64px; }
+  .buildcol .bb { flex-direction: column; justify-content: center; text-align: center; max-height: none; }
+  .buildcol .bb .cst { display: none !important; }
+  .logdock { bottom: 140px; width: calc(100% - 10px); }
+}
+@media (orientation: portrait) {
+  .topbar { flex-wrap: nowrap; height: 44px; }
+  .topbar .players { padding: 3px; gap: 3px; overflow: hidden; }
+  .topbar .pchip { gap: 3px; }
+  .topbar .pchip .pn small { display: none; }
+  .topbar .pchip .vp { padding: 0 5px 0 10px; font-size: 14px; }
+  .topbar .pchip .vp small { display: none; }
+  .topbar .dice { display: none; }
+}
+#modal:not(.hidden) ~ .floattxt, body:has(#modal:not(.hidden)) .floattxt, body:has(#modal:not(.hidden)) .flyer { display: none; }

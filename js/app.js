@@ -12,7 +12,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -32,7 +32,7 @@ const S = {
   screen: 'home', role: null, // 'solo' | 'host' | 'client'
   me: 0, view: null, lobby: null, netStatus: '',
   ui: { mode: null, modal: null, md: {}, zoom: { k: 1, x: 0, y: 0 }, lastLog: -1, promptKey: '', rotateDismissed: LS.get('rotateOk', false) },
-  settings: { botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true) },
+  settings: { botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true), full: LS.get('full', true) },
 };
 FX.sound = S.settings.sound;
 const H = { state: null, lobby: null, net: null, conns: new Map(), botTimer: null }; // host side
@@ -218,6 +218,7 @@ function addBot(diff) {
   H.lobby.seats.push({ type: 'bot', name, color: COLORS.find(c => !used.has(c.id)).id, difficulty: diff });
 }
 function hostStartGame() {
+  fullLeft = false;
   const L = H.lobby;
   if (L.seats.length < 2) return toast('Add at least one more player', true);
   const n = L.seats.length;
@@ -297,6 +298,21 @@ function checkRotate() {
   const show = S.screen === 'game' && !S.ui.rotateDismissed && window.innerHeight > window.innerWidth && window.innerWidth < 700;
   document.getElementById('rotate').classList.toggle('hidden', !show);
 }
+// The page itself must never scroll (only inner panels do); browsers can still scroll it to show a focused element.
+const pinPage = () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); for (const e of [document.documentElement, document.body, document.getElementById('app')]) if (e && (e.scrollTop || e.scrollLeft)) { e.scrollTop = 0; e.scrollLeft = 0; } };
+window.addEventListener('scroll', pinPage, { passive: true });
+document.addEventListener('focusin', () => requestAnimationFrame(pinPage));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(pinPage, 50));
+// Full screen hides the phone's status bar (Android). iPhone web apps can't do this; there the status bar blends in.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+function goFull() {
+  const d = document.documentElement;
+  if (IOS || !S.settings.full || document.fullscreenElement || !d.requestFullscreen) return;
+  d.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+}
+let fullLeft = false; // if the player backs out of full screen, don't force it again until the next game
+document.addEventListener('pointerup', () => { if ((S.screen === 'game' || S.screen === 'lobby') && !fullLeft) goFull(); }, { passive: true });
+document.addEventListener('fullscreenchange', () => setTimeout(() => { if (!document.fullscreenElement) fullLeft = true; pinPage(); if (S.screen === 'game') renderGame(); }, 120));
 let rsT, lastLand = window.innerWidth > window.innerHeight; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { const land = window.innerWidth > window.innerHeight; if (land !== lastLand) S.ui.zoom = { k: 1, x: 0, y: 0 }; lastLand = land; renderGame(); } }, 150); });
 
 const LOGO = `<svg viewBox="0 0 200 180"><polygon points="100,6 182,50 182,130 100,174 18,130 18,50" fill="#2c6fa6" stroke="#f6ebcf" stroke-width="8"/>
@@ -368,6 +384,8 @@ function renderLobby(isHost) {
         ${isHost ? `<button class="btn alt small" data-act="share">Share invite link</button>` : ''}
       </div>`
     : '';
+  const keepScroll = document.querySelector('.lobby .lcol')?.scrollTop || 0;
+  setTimeout(() => { const lc = document.querySelector('.lobby .lcol'); if (lc && keepScroll) lc.scrollTop = keepScroll; }, 0);
   $app.innerHTML = `<div class="screen"><div class="lobby">
     <div class="lcol">${left}
       <div class="card"><h3>Game setup</h3>
@@ -569,18 +587,18 @@ function renderGame() {
     return `<button class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
       <span class="av">${av}</span>
       <span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}<small>${q.resCount} card${q.resCount === 1 ? '' : 's'}${q.devCount ? ` · ${q.devCount} fortune` : ''}</small></span>
-      <span class="vp">${pts}<small>pts</small></span>
+      <span class="vp">${pts} <small>pts</small></span>
     </button>`;
   }).join('');
-  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span>${label}<span class="cst">${costHtml(COST[k])}</span></button>`;
+  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costHtml(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
-    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span>Card<span class="cst">${costHtml(costOf(v, me, 'card'))}</span></button>`,
-    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon('warden', p.color, 30)}</span>Realm<span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">🏴‍☠️${v.raid.pos}/${RAID_LEN}</span></button>` : ''].join('');
+    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b>Card</b><span class="cst">${costHtml(costOf(v, me, 'card'))}</span></span></button>`,
+    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon('warden', p.color, 30)}</span><span class="bl"><b>Realm</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
   let main;
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
-  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END<br>TURN</button>`;
+  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
   const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
@@ -603,22 +621,19 @@ function renderGame() {
   document.getElementById('players').innerHTML = playersHtml;
   const code = S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) : '';
   const sailBtn = v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length)
-    ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon('ship', p.color, 26)}</span>Sail</button>` : '';
+    ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon('ship', p.color, 26)}</span><span class="bl"><b>Sail</b><span class="cst">move a ship</span></span></button>` : '';
   if (!ui.rolling) document.getElementById('statusdice').innerHTML = dice;
-  const raidTxt = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
-  document.getElementById('topstrip').innerHTML = `
-    <div class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</div>
-    ${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}
-    ${raidTxt}<span class="info goal" title="Points needed to win">Goal ${v.options.vpToWin} pts</span>`;
+  const raidTxtUnused = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
+  document.getElementById('topstrip').innerHTML = `<span class="goal">GOAL: ${v.options.vpToWin} PTS</span><span class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</span>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '');
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
-    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi tr">⇄</span>Trade</button>
-    <button class="bb" data-act="openCards"><span class="bi tr">📜</span>Cards${p.dev.length ? ' ' + p.dev.length : ''}</button>
+    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi tr">⇄</span><span class="bl"><b>Trade</b><span class="cst">offer / request</span></span></button>
+    <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Cards${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
     <div class="mainbtn">${main}</div>`;
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
   const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? -3 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
-  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines" data-act="openLog">${logLines}</div><button class="logtog" data-act="logToggle" aria-label="${logOpen ? 'Shrink log' : 'Show more log'}">${logOpen ? '▾' : '▴'}</button></div>`;
+  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines" data-act="openLog">${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
@@ -663,7 +678,8 @@ function boardFit() {
   }
   const L = hand ? hand.right - R0.left + 2 : 4;
   const R = side ? R0.right - side.left + 2 : 0;
-  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: 4 };
+  const lg = box('logdock');
+  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: lg && lg.height ? Math.max(4, R0.bottom - lg.top + 2) : 4 };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
 // During a gesture the drawn board is only moved with a GPU transform (no redraw); the viewBox is committed when the gesture ends.
@@ -1022,6 +1038,7 @@ const MODALS = {
     return `<h3>Menu</h3>
       <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Voyages' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · goal ${v.options.vpToWin} pts</p>
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
+      ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
       ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
       <div class="row" style="margin-bottom:8px"><span class="grow">Bank</span>${RES.map(k => `${RES_INFO[k].icon}${v.bank[k]}`).join(' ')}</div>
@@ -1179,6 +1196,7 @@ const ACT = {
   },
   cardBack: () => { S.ui.md = {}; renderModal(); },
   cardGo: () => { const { pick, sel } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'playCard', card: pick, res: sel[0], res2: sel[1] }); },
+  full: el => { S.settings.full = el.dataset.v === '1'; LS.set('full', S.settings.full); if (S.settings.full) goFull(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); renderModal(); },
   sound: el => { S.settings.sound = FX.sound = el.dataset.v === '1'; LS.set('sound', S.settings.sound); renderModal(); },
   botSpeed: el => { S.settings.botSpeed = el.dataset.v; LS.set('botSpeed', el.dataset.v); renderModal(); },
   dismissRotate: () => { S.ui.rotateDismissed = true; LS.set('rotateOk', true); checkRotate(); },

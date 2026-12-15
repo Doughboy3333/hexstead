@@ -212,7 +212,7 @@ function defs() {
   <radialGradient id="g-token" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecdcb4"/></radialGradient>
   ${Object.entries(ART).map(([k, v]) => `<g id="a-${k}">${v}</g>`).join('')}
   <clipPath id="hexclip"><polygon points="${hexPoints(0, 0, S * 0.995)}"/></clipPath>
-  <linearGradient id="bevel" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="rgba(255,255,230,.55)"/><stop offset=".45" stop-color="rgba(255,255,230,0)"/><stop offset=".6" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(40,25,5,.3)"/></linearGradient>
+  <linearGradient id="bevel" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="rgba(255,255,230,.26)"/><stop offset=".45" stop-color="rgba(255,255,230,0)"/><stop offset=".6" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(40,25,5,.16)"/></linearGradient>
   <radialGradient id="g-sea-deep" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#2a8fbf"/><stop offset="1" stop-color="#11507f"/></radialGradient>
   <pattern id="p-wave" width="120" height="70" patternUnits="userSpaceOnUse"><path d="M6 20 q14 -8 28 0 M64 52 q14 -8 28 0 M90 14 q10 -6 20 0 M24 58 q10 -6 20 0" fill="none" stroke="rgba(220,245,255,.16)" stroke-width="2.5" stroke-linecap="round"/></pattern>
   ${texture() ? `<pattern id="p-tex" width="160" height="160" patternUnits="userSpaceOnUse"><image href="${texture()}" width="160" height="160"/></pattern>` : ''}
@@ -391,8 +391,8 @@ export function renderBoard(view, ui) {
     } else {
       out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
       out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip)" pointer-events="none">${decoration(t, h.id * 31 + 7)}</g>`;
-      out += `<polygon points="${hexPoints(x, y, S * 0.955)}" fill="none" stroke="url(#bevel)" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>`;
-      out += `<polygon points="${hexPoints(x, y, S)}" fill="none" stroke="rgba(60,40,15,.28)" stroke-width="1.6" pointer-events="none"/>`;
+      out += `<polygon points="${hexPoints(x, y, S * 0.955)}" fill="none" stroke="url(#bevel)" stroke-width="10" stroke-linejoin="round" pointer-events="none"/>`;
+      out += `<polygon points="${hexPoints(x, y, S)}" fill="none" stroke="rgba(60,40,15,.1)" stroke-width="1" pointer-events="none"/>`;
     }
     out += `</g>`;
   }
