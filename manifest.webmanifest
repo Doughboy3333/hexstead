@@ -1,0 +1,16 @@
+{
+  "name": "Hexstead",
+  "short_name": "Hexstead",
+  "description": "Settle the isle, trade the harvest, build your way to ten.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#5b3a1e",
+  "theme_color": "#5b3a1e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
