@@ -77,21 +77,25 @@ export function shuffle(arr, rnd) {
 }
 
 // Build the geometric graph for a row layout.
-function buildGeometry(rows) {
-  const W = Math.sqrt(3);
+const W = Math.sqrt(3);
+function rowCenters(rows) {
+  const out = [], n = rows.length;
+  rows.forEach((L, i) => { for (let j = 0; j < L; j++) out.push({ row: i, col: j, x: (j - (L - 1) / 2) * W, y: (i - (n - 1) / 2) * 1.5 }); });
+  return out;
+}
+function gridCenters(R, C) {
+  const out = [];
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) out.push({ row: i, col: j, x: (j + (i % 2 ? 0.5 : 0) - (C - 0.5) / 2) * W, y: (i - (R - 1) / 2) * 1.5 });
+  return out;
+}
+export function layoutCenters(layout) { return layout.type === 'grid' ? gridCenters(layout.R, layout.C) : rowCenters(layout.rows); }
+function buildGeometry(layout) {
   const hexes = [];
   const vmap = new Map();
   const vertices = [];
   const edges = [];
   const emap = new Map();
-  const n = rows.length;
-  rows.forEach((L, i) => {
-    for (let j = 0; j < L; j++) {
-      const x = (j - (L - 1) / 2) * W;
-      const y = (i - (n - 1) / 2) * 1.5;
-      hexes.push({ id: hexes.length, row: i, col: j, x, y, terrain: null, token: null, vertices: [], edges: [] });
-    }
-  });
+  for (const c of layoutCenters(layout)) hexes.push({ id: hexes.length, row: c.row, col: c.col, x: c.x, y: c.y, terrain: null, token: null, vertices: [], edges: [] });
   const vkey = (x, y) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
   for (const h of hexes) {
     for (let k = 0; k < 6; k++) {
@@ -131,6 +135,17 @@ function buildGeometry(rows) {
   return { hexes, vertices, edges };
 }
 
+const isLandT = t => t && t !== 'sea' && t !== 'fog';
+// Coastal edges (land on one side, sea/edge on the other) sorted around the island so harbors spread out.
+function coastByAngle(g, landSet) {
+  const coast = g.edges.filter(e => {
+    const l = e.hexes.filter(h => landSet.has(h)).length;
+    return l === 1 && (e.hexes.length === 1 || e.hexes.some(h => g.hexes[h].terrain === 'sea'));
+  });
+  let cx = 0, cy = 0; for (const h of landSet) { cx += g.hexes[h].x; cy += g.hexes[h].y; } cx /= landSet.size; cy /= landSet.size;
+  const ang = e => { const a = g.vertices[e.v[0]], b = g.vertices[e.v[1]]; return Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx); };
+  return coast.sort((a, b) => ang(a) - ang(b));
+}
 function coastalEdgesInOrder(g) {
   const coast = g.edges.filter(e => e.hexes.length === 1);
   // walk the perimeter so harbors are spread evenly
@@ -179,7 +194,7 @@ function numbersOk(g, hexes) {
 export function generateBoard({ mapType = 'standard', mode = 'random', presetId, seed = 1 }) {
   const spec = MAPS[mapType];
   const rnd = makeRng(seed);
-  const g = buildGeometry(spec.rows);
+  const g = buildGeometry({ type: 'rows', rows: spec.rows });
   let harborTypes;
   let name = spec.name;
   const preset = mode === 'preset' ? (PRESETS[mapType].find(p => p.id === presetId) || PRESETS[mapType][0]) : null;
@@ -228,29 +243,137 @@ export function generateBoard({ mapType = 'standard', mode = 'random', presetId,
   }
   const desert = g.hexes.find(h => h.terrain === 'desert');
   // strip non-serializable/derived references are all ids already
+  g.hexes.forEach(h => { h.island = 0; });
+  return finish(g, { name, mapType, layout: { type: 'rows', rows: spec.rows }, harbors, banditStart: desert ? desert.id : 0 });
+}
+function finish(g, extra) {
   return {
-    name, mapType,
-    hexes: g.hexes.map(h => ({ id: h.id, x: h.x, y: h.y, terrain: h.terrain, token: h.token, vertices: h.vertices, neighbors: h.neighbors })),
+    ...extra,
+    hexes: g.hexes.map(h => ({ id: h.id, x: h.x, y: h.y, terrain: h.terrain, token: h.token, island: h.island, vertices: h.vertices, neighbors: h.neighbors })),
     vertices: g.vertices.map(v => ({ id: v.id, x: v.x, y: v.y, hexes: v.hexes, adj: v.adj, edges: v.edges, harbor: v.harbor })),
     edges: g.edges.map(e => ({ id: e.id, v: e.v, hexes: e.hexes })),
-    harbors,
-    banditStart: desert ? desert.id : 0,
   };
 }
 
 // Compact wire format: geometry is rebuilt on the receiving phone.
 export function compactBoard(b) {
-  return { name: b.name, mapType: b.mapType, t: b.hexes.map(h => h.terrain), k: b.hexes.map(h => h.token), harbors: b.harbors, banditStart: b.banditStart };
+  return { name: b.name, mapType: b.mapType, layout: b.layout, t: b.hexes.map(h => h.terrain), k: b.hexes.map(h => h.token), i: b.hexes.map(h => h.island), harbors: b.harbors, banditStart: b.banditStart, raiderStart: b.raiderStart, voyages: b.voyages };
 }
 export function expandBoard(c) {
-  const g = buildGeometry(MAPS[c.mapType].rows);
-  g.hexes.forEach((h, i) => { h.terrain = c.t[i]; h.token = c.k[i]; });
+  const g = buildGeometry(c.layout);
+  g.hexes.forEach((h, i) => { h.terrain = c.t[i]; h.token = c.k[i]; h.island = c.i[i]; });
   for (const hb of c.harbors) for (const v of g.edges[hb.edge].v) g.vertices[v].harbor = hb.type;
-  return {
-    name: c.name, mapType: c.mapType,
-    hexes: g.hexes.map(h => ({ id: h.id, x: h.x, y: h.y, terrain: h.terrain, token: h.token, vertices: h.vertices, neighbors: h.neighbors })),
-    vertices: g.vertices.map(v => ({ id: v.id, x: v.x, y: v.y, hexes: v.hexes, adj: v.adj, edges: v.edges, harbor: v.harbor })),
-    edges: g.edges.map(e => ({ id: e.id, v: e.v, hexes: e.hexes })),
-    harbors: c.harbors, banditStart: c.banditStart,
-  };
+  return finish(g, { name: c.name, mapType: c.mapType, layout: c.layout, harbors: c.harbors, banditStart: c.banditStart, raiderStart: c.raiderStart, voyages: c.voyages });
+}
+
+// ---------------- Voyages: home island, outer isles, the Mist ----------------
+export const VOYAGE_MAPS = {
+  standard: { name: 'Voyages', R: 7, C: 9, home: [3, 3], homeExtra: 0, drop: 3, fogCols: 2, isles: 2,
+    homeTerrain: { forest: 3, hills: 3, pasture: 3, fields: 3, mountains: 3, desert: 1 },
+    isleTerrain: ['gold', 'mountains', 'fields', 'pasture', 'forest', 'hills'],
+    fogPool: ['forest', 'hills', 'pasture', 'fields', 'mountains', 'gold', 'fields', 'pasture', 'sea', 'sea'],
+    harbors: ['any', 'any', 'any', 'timber', 'clay', 'wool', 'grain', 'ore'], bank: 19,
+    dev: { militia: 14, landmark: 5, roadwork: 2, windfall: 2, monopoly: 2 } },
+  extended: { name: 'Great Voyages', R: 8, C: 11, home: [3, 3], homeExtra: 4, drop: 1, fogCols: 3, isles: 3,
+    homeTerrain: { forest: 4, hills: 4, pasture: 4, fields: 4, mountains: 4, desert: 1 },
+    isleTerrain: ['gold', 'mountains', 'fields', 'pasture', 'forest', 'hills', 'gold', 'mountains', 'fields'],
+    fogPool: ['forest', 'hills', 'pasture', 'fields', 'mountains', 'gold', 'forest', 'pasture', 'hills', 'mountains', 'fields', 'gold', 'sea', 'sea', 'sea', 'sea', 'sea', 'sea'],
+    harbors: ['any', 'any', 'any', 'any', 'timber', 'clay', 'wool', 'wool', 'grain', 'ore'], bank: 24,
+    dev: { militia: 20, landmark: 5, roadwork: 3, windfall: 3, monopoly: 3 } },
+};
+TERRAIN.gold = { name: 'Gold Vein', res: null, gold: true };
+TERRAIN.sea = { name: 'Sea', res: null };
+TERRAIN.fog = { name: 'Mist', res: null };
+export const isLand = isLandT;
+
+function hexDistances(g, from) {
+  const d = new Map(from.map(h => [h, 0])); const q = [...from];
+  while (q.length) { const h = q.shift(); for (const n of g.hexes[h].neighbors) if (!d.has(n)) { d.set(n, d.get(h) + 1); q.push(n); } }
+  return d;
+}
+function placeTokens(hexes, ids, rnd) {
+  const base = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+  for (let attempt = 0; attempt < 3000; attempt++) {
+    const bag = [];
+    while (bag.length < ids.length) bag.push(...shuffle(base.slice(), rnd));
+    const toks = bag.slice(0, ids.length);
+    ids.forEach((h, i) => { hexes[h].token = toks[i]; });
+    if (numbersOk(null, hexes)) return;
+  }
+}
+export function generateVoyages({ mapType = 'standard', seed = 1 }) {
+  const spec = VOYAGE_MAPS[mapType];
+  const rnd = makeRng(seed);
+  const layout = { type: 'grid', R: spec.R, C: spec.C };
+  const g = buildGeometry(layout);
+  const at = (r, c) => g.hexes.find(h => h.row === r && h.col === c);
+  g.hexes.forEach(h => { h.terrain = 'sea'; h.token = null; h.island = -1; });
+  // home island: disk around the home center, ragged edge
+  const center = at(...spec.home);
+  const dist = hexDistances(g, [center.id]);
+  let home = g.hexes.filter(h => dist.get(h.id) <= 2).map(h => h.id);
+  const ring3 = shuffle(g.hexes.filter(h => dist.get(h.id) === 3 && h.col < spec.C - spec.fogCols - 1).map(h => h.id), rnd);
+  home.push(...ring3.slice(0, spec.homeExtra));
+  const edge2 = shuffle(home.filter(h => dist.get(h) === 2), rnd);
+  const dropSet = new Set(edge2.slice(0, spec.drop));
+  home = home.filter(h => !dropSet.has(h));
+  const homeBag = [];
+  for (const [k, c] of Object.entries(spec.homeTerrain)) for (let i = 0; i < c; i++) homeBag.push(k);
+  while (homeBag.length < home.length) homeBag.push(['forest', 'pasture', 'fields'][homeBag.length % 3]);
+  shuffle(homeBag, rnd);
+  home.forEach((h, i) => { g.hexes[h].terrain = homeBag[i]; g.hexes[h].island = 0; });
+  // the Mist: rightmost columns
+  const fog = g.hexes.filter(h => h.col >= spec.C - spec.fogCols && h.row >= 1 && h.row <= spec.R - 2).map(h => h.id);
+  fog.forEach(h => { g.hexes[h].terrain = 'fog'; g.hexes[h].island = 99; });
+  // outer isles: small clusters two steps from everything
+  const homeDist = hexDistances(g, home);
+  const fogDist = hexDistances(g, fog);
+  const isleTerr = shuffle(spec.isleTerrain.slice(), rnd);
+  let isleId = 1;
+  const taken = new Set([...home, ...fog]);
+  for (let tries = 0; tries < 200 && isleId <= spec.isles; tries++) {
+    const cand = g.hexes.filter(h => !taken.has(h.id) && homeDist.get(h.id) >= 2 && fogDist.get(h.id) >= 1 && ![...taken].some(t => g.hexes[t].island > 0 && g.hexes[t].island < 99 && g.hexes[t].neighbors.includes(h.id)));
+    if (!cand.length) break;
+    const seedHex = cand[Math.floor(rnd() * cand.length)];
+    const cluster = [seedHex.id];
+    for (const n of shuffle(seedHex.neighbors.slice(), rnd)) {
+      if (cluster.length >= 3) break;
+      const nh = g.hexes[n];
+      if (taken.has(n) || homeDist.get(n) < 2 || fogDist.get(n) < 1) continue;
+      if (nh.neighbors.some(x => taken.has(x) && g.hexes[x].island > 0 && g.hexes[x].island < 99)) continue;
+      cluster.push(n);
+    }
+    if (cluster.length < 2) continue;
+    for (const h of cluster) { g.hexes[h].terrain = isleTerr.length ? isleTerr.pop() : 'pasture'; g.hexes[h].island = isleId; taken.add(h); }
+    isleId++;
+  }
+  // tokens for visible land (not dunes)
+  const land = g.hexes.filter(h => isLandT(h.terrain) && h.terrain !== 'desert').map(h => h.id);
+  placeTokens(g.hexes, land, rnd);
+  // harbors around the home island
+  const homeSet = new Set(home);
+  const coast = coastByAngle(g, homeSet);
+  const types = shuffle(spec.harbors.slice(), rnd);
+  const harbors = [];
+  const usedV = new Set();
+  const step = coast.length / types.length;
+  const off = Math.floor(rnd() * step);
+  for (let k = 0; k < types.length; k++) {
+    let idx = Math.floor(off + k * step) % coast.length, tries = 0;
+    while (coast[idx].v.some(v => usedV.has(v)) && tries++ < 3) idx = (idx + 1) % coast.length;
+    const e = coast[idx];
+    e.v.forEach(v => usedV.add(v));
+    const lh = g.hexes[e.hexes.find(h => homeSet.has(h))];
+    const a = g.vertices[e.v[0]], b = g.vertices[e.v[1]];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = mx - lh.x, dy = my - lh.y, len = Math.hypot(dx, dy);
+    harbors.push({ type: types[k], edge: e.id, x: lh.x + dx / len * 1.55, y: lh.y + dy / len * 1.55 });
+    for (const v of e.v) g.vertices[v].harbor = types[k];
+  }
+  // fog contents are drawn when revealed
+  const fogPool = shuffle(spec.fogPool.slice(), rnd).map(t => ({ terrain: t, token: t === 'sea' ? null : [3, 4, 5, 6, 8, 9, 10, 11][Math.floor(rnd() * 8)] }));
+  while (fogPool.length < fog.length) fogPool.push({ terrain: 'sea', token: null });
+  const desert = home.map(h => g.hexes[h]).find(h => h.terrain === 'desert');
+  const seaFar = g.hexes.filter(h => h.terrain === 'sea').sort((a, b) => (homeDist.get(b.id) - homeDist.get(a.id)) || a.id - b.id)[0];
+  const board = finish(g, { name: spec.name, mapType, layout, harbors, banditStart: desert ? desert.id : home[0], raiderStart: seaFar.id, voyages: true });
+  return { board, fogPool };
 }

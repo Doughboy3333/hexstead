@@ -5,7 +5,7 @@ import { RES, MAPS, PRESETS, generateBoard } from '../js/board.js';
 
 const N = +(process.argv[2] || 60);
 let fails = 0;
-const wins = { easy: 0, medium: 0, hard: 0 };
+const wins = { easy: 0, medium: 0, hard: 0 }; const stats = { ships: 0, charters: 0, gold: 0, trades: 0, reveals: 0, botOffers: 0 };
 const turns = [];
 
 // preset sanity
@@ -28,7 +28,8 @@ for (let g = 0; g < N; g++) {
   const n = 2 + (g % 5);
   const diffs = ['easy', 'medium', 'hard'];
   const players = Array.from({ length: n }, (_, i) => ({ name: 'Bot' + i, color: 'c' + i, kind: 'bot', difficulty: diffs[(i + g) % 3] }));
-  const s = createGame({ players, seed: 1000 + g, mapMode: g % 7 === 0 ? 'preset' : 'random', friendlyBandit: g % 4 === 0 });
+  const mode = g % 2 ? 'voyages' : 'classic';
+  const s = createGame({ players, seed: 1000 + g, mode, mapMode: g % 7 === 0 ? 'preset' : 'random', friendlyBandit: g % 4 === 0 });
   let steps = 0, stuck = 0;
   while (s.phase !== 'over' && steps < 20000) {
     steps++;
@@ -36,6 +37,9 @@ for (let g = 0; g < N; g++) {
     if (!r) { console.log('no bot action', s.phase, pendingActors(s)); fails++; break; }
     const [pid, act] = r;
     if (!act) { console.log('null action', s.phase, pid, JSON.stringify(s.offer)); fails++; break; }
+    if (act.type === 'offerTrade') stats.botOffers++;
+    if (act.type === 'confirmTrade') stats.trades++;
+    if (act.type === 'pickGold') stats.gold++;
     const res = apply(s, pid, act);
     if (!res.ok) {
       stuck++;
@@ -52,9 +56,12 @@ for (let g = 0; g < N; g++) {
   }
   if (s.phase !== 'over') { console.log('game', g, 'did not finish', s.phase, 'turn', s.turn, s.players.map(p => totalVP(s, p.id))); fails++; continue; }
   wins[s.players[s.winner].difficulty]++;
+  stats.ships += Object.keys(s.ships).length; stats.charters += s.players.reduce((a, p) => a + p.charters.length, 0);
+  stats.reveals += s.boardVer;
   turns.push(s.turn);
 }
 turns.sort((a, b) => a - b);
+console.log(JSON.stringify(stats));
 console.log('wins by difficulty', wins, 'median turns', turns[turns.length >> 1], 'max', turns[turns.length - 1]);
 console.log(fails ? `FAIL ${fails}` : 'OK');
 process.exit(fails ? 1 : 0);
