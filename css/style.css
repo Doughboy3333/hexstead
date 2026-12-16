@@ -748,3 +748,22 @@ body:has(#modal:not(.hidden)) .turnban { display: none; }
   .buildcol .bb .cst:not(.rd) { gap: 2px; padding: 1px 3px; }
   .buildcol .bb .cst .cq .ricon { width: 11px; height: 11px; }
 }
+/* v4.2.1: compact rail on short screens */
+.handcol.tight .rc:not(.wares) { flex-direction: row !important; gap: 3px; justify-content: center; align-items: center; }
+.handcol.tight .rc .nm { display: none !important; }
+.handcol.tight .rc .ic .ricon, .handcol.tight .rc .ic svg, .handcol.tight .rc .ic img { width: 20px !important; height: 20px !important; }
+.handcol.tight .rc .ct { font-size: 15px !important; line-height: 1 !important; min-width: 9px; }
+/* insets: the ticker must stay between the side panels even with a notch on both sides */
+@media (orientation: landscape) { .logdock { width: min(560px, calc(100% - 2 * var(--dockw) - 40px - var(--sal) - var(--sar))) !important; } }
+.buildcol.tight .bb .cst:not(.rd) { display: none !important; }
+.buildcol.tight .bb .bl b.two { white-space: nowrap; }
+.buildcol.tighter .bb .cst.rd { display: none !important; }
+@media (max-width: 800px) { .topbar .pchip .vp small { display: none; } .topbar .pchip .pst { gap: 3px; font-size: 9.5px; } .topbar .pchip .sti { width: 11px; height: 11px; } }
+.buildcol.snug .bb { padding-top: 1px; padding-bottom: 1px; }
+.buildcol.snug .bb .bl { gap: 0; }
+.buildcol.snug .bb .bl b { font-size: 10px; line-height: 1; }
+.buildcol.snug .bb .bl b.two { font-size: 8.5px; }
+.buildcol.snug .bb .cst:not(.rd) { padding: 1px 3px; margin-top: 1px; }
+.buildcol.snug .bb .cst .cq .ricon { width: 11px; height: 11px; }
+.buildcol.snug .bb .cst .cq small { font-size: 8px; }
+.topbar .pchip .vp small { display: none; }

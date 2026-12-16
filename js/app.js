@@ -9,10 +9,10 @@ import {
 } from './engine.js';
 import { needsBotAction } from './ai.js';
 import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl, colorId as colorIdOf } from './render.js';
-import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
+import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.2.0';
+const VERSION = '4.2.1';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -53,7 +53,26 @@ let wakeLock = null;
 async function keepAwake() {
   try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.screen === 'game') keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.screen === 'game') keepAwake(); appResume(); } else appPause(); });
+window.addEventListener('pageshow', e => { if (e.persisted) appResume(); });
+// Leaving the app mid-gesture or mid-animation must not leave the board stuck: reset everything transient on the way out and back.
+function clearTransient() {
+  document.querySelectorAll('.flyer,.tileglow,.harvest,.floattxt,.infopop,.diceroll,.turnban').forEach(e => e.remove());
+  S.ui.rolling = false;
+  if (S.ui.resetGesture) S.ui.resetGesture();
+  if (S.ui.gesturing) { S.ui.renderPending = true; gestureEnd(); }
+}
+function appPause() { clearTransient(); }
+function appResume() {
+  S.ui.resumedAt = Date.now();
+  clearTransient();
+  pinPage();
+  resumeAudio();
+  if (H.state && H.net && H.net.revive) H.net.revive();
+  if (H.state) scheduleBots();
+  setTimeout(() => { pinPage(); if (S.screen === 'game' && S.view) { clampZoom(); renderGame(); } else render(); }, 60);
+  setTimeout(() => { pinPage(); if (S.screen === 'game' && S.view) { clampZoom(); renderGame(); } }, 600);
+}
 
 const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay\b/g, 'Brick'));
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${resIcon(k, 20)}${n > 1 ? '×' + n : ''}</span>`;
@@ -698,16 +717,24 @@ function renderGame() {
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '')
     + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
+  // short screens: when a rail cell can't fit icon + name + count stacked, show icon and count side by side
+  { const hc = document.getElementById('handcol'), c0 = hc.querySelector('.rc'); hc.classList.remove('tight'); if (c0 && c0.clientHeight && c0.clientHeight < 56) hc.classList.add('tight'); }
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
     <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b></span></button>
     <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Deck${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
     <div class="mainbtn">${main}</div>`;
+  // short screens: if dock labels and costs don't fit, drop the cost row, then the raider line
+  { const sd = document.getElementById('side'); sd.classList.remove('snug', 'tight', 'tighter');
+    const over = () => [...sd.querySelectorAll('.bb')].some(b => b.scrollHeight > b.clientHeight + 3 || [...b.querySelectorAll('.bl b, .cst')].some(c => { const r = c.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.height && (r.top < q.top - 3 || r.bottom > q.bottom + 3); }));
+    if (over()) { sd.classList.add('snug'); if (over()) { sd.classList.add('tight'); if (over()) sd.classList.add('tighter'); } } }
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
   const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? 0 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const oldLines = document.querySelector('#logdock .lines.scroll'), atBottom = !oldLines || oldLines.scrollHeight - oldLines.scrollTop - oldLines.clientHeight < 24, keep = oldLines ? oldLines.scrollTop : 0;
   document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines ${logOpen ? 'scroll' : ''}" ${logOpen ? '' : 'data-act="logToggle"'}>${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
   const nl = document.querySelector('#logdock .lines.scroll'); if (nl) nl.scrollTop = atBottom ? nl.scrollHeight : keep;
-  const fresh = firstLoad ? null : playEvents(v, newEntries);
+  // after the app was in the background (or a big catch-up burst), skip the backlog of animations
+  const quietCatchup = firstLoad || document.hidden || S.ui.resumedAt && Date.now() - S.ui.resumedAt < 1200 || newEntries.filter(e => e.kind === 'roll').length > 1;
+  const fresh = quietCatchup ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
     hotHexes: v.dice && !ui.rolling ? new Set(v.board.hexes.filter(h => h.token === v.dice[0] + v.dice[1] && h.id !== v.bandit).map(h => h.id)) : null,
@@ -813,6 +840,7 @@ function zoomOrigin() {
 function setupBoardGestures(el) {
   const pts = new Map();
   let start = null, moved = false, pinch = null, lastTap = 0;
+  S.ui.resetGesture = () => { pts.clear(); start = null; pinch = null; moved = false; };
   el.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
     el.setPointerCapture && el.setPointerCapture(e.pointerId);

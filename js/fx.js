@@ -3,12 +3,18 @@ let ctx = null;
 export const FX = { sound: true };
 function ac() {
   if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
   return ctx;
 }
 // iOS only allows audio after a touch: unlock on the first one
 const unlock = () => { const c = ac(); if (c) { const b = c.createBuffer(1, 1, 22050); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } window.removeEventListener('pointerdown', unlock); };
 window.addEventListener('pointerdown', unlock);
+// iOS suspends ("interrupts") audio when the app goes to the background; wake it on return and on the next touch
+export function resumeAudio() {
+  if (!ctx) return;
+  try { if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch (e) {}
+  window.addEventListener('pointerdown', () => { try { if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch (e) {} }, { once: true, capture: true });
+}
 
 function tone(c, t, f, dur, { type = 'triangle', vol = 0.15, to = null } = {}) {
   const o = c.createOscillator(), g = c.createGain();

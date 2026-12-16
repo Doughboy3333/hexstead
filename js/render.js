@@ -334,11 +334,29 @@ function decoration(terrain, seed) {
 
 // ---------- geometry ----------
 // The board frame: one hexagon (sides parallel to the tile corners' directions) around every hex, like a printed sea frame.
-const FRAME_PAD = 34, FRAME_EDGE = 30;
+const FRAME_PAD = 0, FRAME_EDGE = 42;
+// Boards with no sea tiles (Classic) get one ring of open-water hexes around the land, so the frame holds whole hexes only.
+const ringCache = new WeakMap();
+function seaHexes(board) {
+  const key = board.hexes, hit = ringCache.get(key);
+  if (hit && hit.flat === FLAT) return hit.list;
+  let list = [];
+  if (!board.hexes.some(h => h.terrain === 'sea')) {
+    const have = new Set(board.hexes.map(h => `${Math.round(h.x * 10)},${Math.round(h.y * 10)}`)), add = new Map(), R3 = Math.sqrt(3);
+    for (const h of board.hexes) for (let k = 0; k < 6; k++) {
+      const a = (Math.PI / 180) * (60 * k + (FLAT ? 30 : 0)), x = h.x + R3 * Math.cos(a), y = h.y + R3 * Math.sin(a), id = `${Math.round(x * 10)},${Math.round(y * 10)}`;
+      if (!have.has(id) && !add.has(id)) add.set(id, { x, y, terrain: 'sea', ring: true });
+    }
+    list = [...add.values()];
+  }
+  ringCache.set(key, { flat: FLAT, list });
+  return list;
+}
 function boardFrame(board, pad = FRAME_PAD) {
   const angs = [0, 1, 2, 3, 4, 5].map(k => (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90)));
   const ns = angs.map(a => [Math.cos(a), Math.sin(a)]);
-  const d = ns.map(n => Math.max(...board.hexes.flatMap(h => angs.map(a => { const x = h.x * S + S * Math.cos(a), y = h.y * S + S * Math.sin(a); return x * n[0] + y * n[1]; }))) + pad);
+  const all = board.hexes.concat(seaHexes(board));
+  const d = ns.map(n => Math.max(...all.flatMap(h => angs.map(a => { const x = h.x * S + S * Math.cos(a), y = h.y * S + S * Math.sin(a); return x * n[0] + y * n[1]; }))) + pad);
   // rotate normals by 30 degrees: corner k of the frame sits between edges k and k+1
   const pts = [];
   for (let k = 0; k < 6; k++) {
@@ -428,15 +446,19 @@ export function renderBoard(view, ui) {
   const big = `x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}"`;
   if (hasArt('table_wood')) {
     // a framed board lying on a wooden table
-    const fr = boardFrame(b), P = pts => pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
-    const outer = P(boardFrame(b, FRAME_PAD + FRAME_EDGE)), inner = P(fr), sea = hasArt('ocean_tile') ? 'p-ocean' : 'g-sea-deep';
+    // Sea frame like a printed board: water is only ever whole hexes; the space between them and the straight outer edge is frame.
+    const P = pts => pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
+    const outer = P(boardFrame(b, FRAME_EDGE)), sea = hasArt('ocean_tile') ? 'p-ocean' : 'g-sea-deep';
+    const hexes = (r, attrs) => b.hexes.concat(seaHexes(b)).map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" ${attrs}/>`).join('');
     out += `<rect ${big} fill="url(#p-wood)" pointer-events="none"/><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#g-vignette)" pointer-events="none"/>`;
     out += `<g pointer-events="none" stroke-linejoin="round">
       <polygon points="${outer}" transform="translate(8 20)" fill="rgba(0,0,0,.42)" stroke="rgba(0,0,0,.3)" stroke-width="18"/>
-      <polygon points="${outer}" fill="#173a5c" stroke="#0e2740" stroke-width="5"/>
-      <polygon points="${outer}" fill="url(#${sea})" opacity=".55"/>
-      <polygon points="${inner}" fill="url(#${sea})" stroke="#0e2740" stroke-width="4"/>
-      <polygon points="${inner}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" transform="translate(0 2)"/></g>`;
+      <polygon points="${outer}" fill="#1d4f78" stroke="#0c2238" stroke-width="6"/>
+      <polygon points="${outer}" fill="url(#${sea})" opacity=".35"/>
+      <polygon points="${outer}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="3" transform="translate(0 2)"/>
+      <g>${hexes(1, 'fill="#0c2238" stroke="#0c2238" stroke-width="9"')}</g>
+      <g>${hexes(1, 'fill="#e9d7a6" stroke="#e9d7a6" stroke-width="4"')}</g>
+      <g>${hexes(1.004, `fill="url(#${sea})"`)}</g></g>`;
   } else out += `<rect ${big} fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
   out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
   if (!hasArt('table_wood')) out += scenery(vb, b);

@@ -45,6 +45,13 @@ export class HostNet {
       } else console.warn('host peer error', e.type, e);
     });
   }
+  // back from the background: the signaling socket is often dropped; re-register so guests can reconnect
+  revive() {
+    if (this.closed) return;
+    const p = this.peer;
+    if (!p || p.destroyed) { this.tries = 0; this._start(); }
+    else if (p.disconnected) { try { p.reconnect(); } catch (e) {} }
+  }
   send(conn, msg) { try { if (conn.open) conn.send(msg); } catch (e) { console.warn(e); } }
   close() { this.closed = true; for (const c of this.conns) try { c.close(); } catch (e) {} try { this.peer.destroy(); } catch (e) {} }
 }
