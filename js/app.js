@@ -12,7 +12,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.2.1';
+const VERSION = '4.2.2';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -718,7 +718,7 @@ function renderGame() {
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '')
     + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
   // short screens: when a rail cell can't fit icon + name + count stacked, show icon and count side by side
-  { const hc = document.getElementById('handcol'), c0 = hc.querySelector('.rc'); hc.classList.remove('tight'); if (c0 && c0.clientHeight && c0.clientHeight < 56) hc.classList.add('tight'); }
+  { const hc = document.getElementById('handcol'), c0 = hc.querySelector('.rc'); hc.classList.remove('tight'); if (c0 && c0.clientHeight && [...hc.querySelectorAll('.rc:not(.wares)')].some(e => { const b = e.getBoundingClientRect(); return [...e.children].some(c => { const k = c.getBoundingClientRect(); return k.height && (k.bottom > b.bottom + 1 || k.top < b.top - 1); }); })) hc.classList.add('tight'); }
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
     <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b></span></button>
     <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Deck${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
