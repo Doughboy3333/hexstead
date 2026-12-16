@@ -502,16 +502,16 @@ export function renderBoard(view, ui) {
     } else {
       const tn = 'tile_' + (t === 'fog' ? 'mist' : t);
       if (hasArt(tn)) {
-        // painted tile, cut to the hex; every other one mirrored so neighbours don't look stamped
-        const rot = (h.id * 7 + 3) % 2 ? 'scale(-1 1)' : '';
+        // painted tile, cut to the hex, always upright and unmirrored so the light falls the same way on every tile
         out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
-        out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip2)"><image href="${artUrl(tn)}" x="-118" y="-118" width="236" height="236" transform="${rot}" preserveAspectRatio="xMidYMid slice"/></g>`;
+        out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip2)"><image href="${artUrl(tn)}" x="-118" y="-118" width="236" height="236" preserveAspectRatio="xMidYMid slice"/></g>`;
       } else {
         out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
         out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip)" pointer-events="none">${decoration(t, h.id * 31 + 7)}</g>`;
       }
       out += `<polygon points="${hexPoints(x, y, S * 0.955)}" fill="none" stroke="url(#bevel)" stroke-width="10" stroke-linejoin="round" pointer-events="none"/>`;
-      out += `<polygon points="${hexPoints(x, y, S)}" fill="none" stroke="rgba(60,40,15,.1)" stroke-width="1" pointer-events="none"/>`;
+      // thin inner border so two neighbouring tiles of the same kind still read as separate hexes
+      out += `<polygon points="${hexPoints(x, y, S * 0.99)}" fill="none" stroke="rgba(42,30,18,.35)" stroke-width="1.8" stroke-linejoin="round" pointer-events="none"/>`;
     }
     out += `</g>`;
   }
