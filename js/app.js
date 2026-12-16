@@ -8,11 +8,11 @@ import {
   HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
-import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape } from './render.js';
+import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl } from './render.js';
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '3.9.0';
+const VERSION = '4.0.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -56,7 +56,7 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.screen === 'game') keepAwake(); });
 
 const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay\b/g, 'Brick'));
-const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${RES_INFO[k].icon}${n > 1 ? '×' + n : ''}</span>`;
+const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${resIcon(k, 20)}${n > 1 ? '×' + n : ''}</span>`;
 const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
 const EXPANSIONS = [
   { id: 'wardens', icon: '🪖', name: 'Wardens & Raiders', pts: 2, desc: 'Guard your towns from raider fleets with wardens, and raise three Halls for perks.' },
@@ -315,9 +315,11 @@ document.addEventListener('pointerup', () => { if ((S.screen === 'game' || S.scr
 document.addEventListener('fullscreenchange', () => setTimeout(() => { if (!document.fullscreenElement) fullLeft = true; pinPage(); if (S.screen === 'game') renderGame(); }, 120));
 let rsT, lastLand = window.innerWidth > window.innerHeight; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { const land = window.innerWidth > window.innerHeight; if (land !== lastLand) S.ui.zoom = { k: 1, x: 0, y: 0 }; lastLand = land; renderGame(); } }, 150); });
 
-const LOGO = `<svg viewBox="0 0 200 180"><polygon points="100,6 182,50 182,130 100,174 18,130 18,50" fill="#2c6fa6" stroke="#f6ebcf" stroke-width="8"/>
+const AIMG = (n, cls = '', alt = '') => `<img class="${cls}" src="${artUrl(n)}" alt="${alt}" draggable="false">`;
+const LOGO_SVG = `<svg viewBox="0 0 200 180"><polygon points="100,6 182,50 182,130 100,174 18,130 18,50" fill="#2c6fa6" stroke="#f6ebcf" stroke-width="8"/>
 <polygon points="100,30 160,62 160,118 100,150 40,118 40,62" fill="#dcae2c"/><path d="M40 118 L70 100 L100 112 L130 92 L160 104 L160 118 L100 150 Z" fill="#3f7d3a"/>
 <path d="M78 112 L78 82 L100 64 L122 82 L122 112 Z" fill="#c8352b" stroke="#2a1608" stroke-width="5" stroke-linejoin="round"/><rect x="93" y="92" width="14" height="20" fill="#2a1608"/></svg>`;
+const LOGO = hasArt('logo') ? AIMG('logo', 'logoimg') : LOGO_SVG;
 
 const SCREENS = {
   home() {
@@ -325,7 +327,7 @@ const SCREENS = {
     const sess = LS.get('session');
     const canResume = sv && sv.state && sv.state.phase !== 'over';
     $app.innerHTML = `<div class="screen home">
-      <div class="logo">${LOGO}<h1>Hexstead</h1><div class="tag">Settle the isle. Trade the harvest. Build your way to ten.</div></div>
+      <div class="logo">${hasArt('logo_text') ? `${AIMG('logo_text', 'logotext', 'Hexstead')}<h1 class="sr">Hexstead</h1>` : `${LOGO}<h1>Hexstead</h1>`}<div class="tag">Settle the isle. Trade the harvest. Build your way to ten.</div></div>
       <div class="menu card">
         <label class="field">Your name<input class="text" id="nm" maxlength="16" value="${esc(LS.get('name', ''))}" placeholder="Name"></label>
         ${canResume ? `<button class="btn green" data-act="resume">▶ Resume ${sv.role === 'host' ? 'hosted game' : 'game'}</button>` : ''}
@@ -389,10 +391,10 @@ function renderLobby(isHost) {
   $app.innerHTML = `<div class="screen"><div class="lobby">
     <div class="lcol">${left}
       <div class="card"><h3>Game setup</h3>
-        <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Voyages', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
+        <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Voyages', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${hasArt('mode_' + k) ? AIMG('mode_' + k, 'mimg') : ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
         <div class="row" style="margin:8px 0 4px"><span class="grow"><b>Map</b> <span class="muted">${n} players</span></span>${mapSel}</div>
         <div class="xhead"><b>Expansions</b> <span class="muted">Optional. Turn on any mix; they all work together.</span></div>
-        <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="pts">+${x.pts} pts</span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
+        <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${hasArt('x_' + x.id) ? AIMG('x_' + x.id, 'mimg') : x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="pts">+${x.pts} pts</span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
         <div class="row goalrow"><span class="grow"><b>Points to win</b> <span class="muted">suggested ${suggestedVP(L.opts)}</span></span>${isHost ? `<button class="btn tiny alt" data-act="vp" data-v="${Math.max(6, L.opts.vpToWin - 1)}">−</button><b class="goalv">${L.opts.vpToWin}</b><button class="btn tiny alt" data-act="vp" data-v="${Math.min(25, L.opts.vpToWin + 1)}">+</button>` : `<b class="goalv">${L.opts.vpToWin}</b>`}</div>
         <div class="xhead"><b>House rules</b></div>
         <label class="toggle"><input type="checkbox" id="friendly" ${L.opts.friendlyBandit ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Friendly bandit <span class="muted">(can't target players with 2 or fewer points)</span></label>
@@ -593,7 +595,7 @@ function renderGame() {
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costHtml(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
     `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b>Card</b><span class="cst">${costHtml(costOf(v, me, 'card'))}</span></span></button>`,
-    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon('warden', p.color, 30)}</span><span class="bl"><b>Realm</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
+    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon(hasArt('btn_realm') ? 'realm' : 'warden', p.color, 30)}</span><span class="bl"><b>Realm</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
   let main;
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
@@ -621,14 +623,14 @@ function renderGame() {
   document.getElementById('players').innerHTML = playersHtml;
   const code = S.role !== 'solo' && (H.lobby?.code || C.code) ? esc(H.lobby?.code || C.code) : '';
   const sailBtn = v.options.voyages && phase === 'main' && mine && (ui.mode === 'sail' || movableShips(v, me).length)
-    ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon('ship', p.color, 26)}</span><span class="bl"><b>Sail</b><span class="cst">move a ship</span></span></button>` : '';
+    ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon(hasArt('btn_sail') ? 'sail' : 'ship', p.color, 26)}</span><span class="bl"><b>Sail</b><span class="cst">move a ship</span></span></button>` : '';
   if (!ui.rolling) document.getElementById('statusdice').innerHTML = dice;
   const raidTxtUnused = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
   document.getElementById('topstrip').innerHTML = `<span class="goal">GOAL: ${v.options.vpToWin} PTS</span><span class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</span>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '');
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
-    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi tr">⇄</span><span class="bl"><b>Trade</b><span class="cst">offer / request</span></span></button>
+    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b><span class="cst">offer / request</span></span></button>
     <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Cards${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
     <div class="mainbtn">${main}</div>`;
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
@@ -691,11 +693,13 @@ function previewZoom() {
     const svg = document.querySelector('#zoomer svg');
     if (!svg || !committed) return applyZoom();
     const z = S.ui.zoom, r = z.k / committed.k;
+    // the svg is drawn bigger than the screen (overscan) so panning shows board that is already painted
+    const ox = -committed.m * committed.W, oy = -committed.m * committed.H;
     svg.style.transformOrigin = '0 0';
-    svg.style.transform = `translate3d(${(z.x - r * committed.x).toFixed(2)}px, ${(z.y - r * committed.y).toFixed(2)}px, 0) scale(${r.toFixed(4)})`;
+    svg.style.transform = `translate3d(${(z.x - r * committed.x + ox * (r - 1)).toFixed(2)}px, ${(z.y - r * committed.y + oy * (r - 1)).toFixed(2)}px, 0) scale(${r.toFixed(4)})`;
   });
 }
-function gestureStart() { if (!S.ui.gesturing) { S.ui.gesturing = true; committed = { ...S.ui.zoom }; const svg = document.querySelector('#zoomer svg'); if (svg) svg.style.willChange = 'transform'; } }
+function gestureStart() { if (!S.ui.gesturing) { S.ui.gesturing = true; const zw = document.getElementById('zoomer'); committed = { ...S.ui.zoom, m: S.ui.overscan || 0, W: zw ? zw.clientWidth : 0, H: zw ? zw.clientHeight : 0 }; const svg = document.querySelector('#zoomer svg'); if (svg) svg.style.willChange = 'transform'; } }
 function gestureEnd() {
   if (!S.ui.gesturing) return;
   S.ui.gesturing = false; committed = null;
@@ -707,8 +711,15 @@ function applyZoom() {
   if (!svg) return;
   svg.style.transform = ''; svg.style.willChange = '';
   const [vx, vy, vw, vh] = svg.dataset.vb.split(' ').map(Number);
-  const W = svg.clientWidth || 1, H = svg.clientHeight || 1;
-  svg.setAttribute('viewBox', `${vx - (z.x / z.k) * (vw / W)} ${vy - (z.y / z.k) * (vh / H)} ${vw / z.k} ${vh / z.k}`);
+  const zw = document.getElementById('zoomer');
+  const W = (zw && zw.clientWidth) || 1, H = (zw && zw.clientHeight) || 1;
+  // zoomed in: paint half a screen extra on every side so a pan never reveals undrawn board
+  const m = z.k > 1.001 ? 0.5 : 0;
+  S.ui.overscan = m;
+  svg.style.left = svg.style.top = `${-m * 100}%`;
+  svg.style.width = svg.style.height = `${(1 + 2 * m) * 100}%`;
+  const x0 = vx - (z.x / z.k) * (vw / W), y0 = vy - (z.y / z.k) * (vh / H), w0 = vw / z.k, h0 = vh / z.k;
+  svg.setAttribute('viewBox', `${x0 - m * w0} ${y0 - m * h0} ${w0 * (1 + 2 * m)} ${h0 * (1 + 2 * m)}`);
 }
 function clampZoom() {
   const z = S.ui.zoom, wrap = document.getElementById('zoomer');
@@ -850,7 +861,7 @@ function renderModal() {
   $modal.innerHTML = `<div class="card">${fn(v)}</div>`;
 }
 function stepper(k, val, max, act, extra = '') {
-  return `<div class="stepper"><div class="ic">${RES_INFO[k].icon}</div><div class="v">${val}</div>
+  return `<div class="stepper"><div class="ic">${resIcon(k, 20)}</div><div class="v">${val}</div>
     <div class="row"><button data-act="${act}" data-k="${k}" data-d="-1">−</button><button data-act="${act}" data-k="${k}" data-d="1" ${max !== null && val >= max ? 'disabled' : ''}>+</button></div>${extra}</div>`;
 }
 const MODALS = {
@@ -914,8 +925,8 @@ const MODALS = {
     const tabs = `<div class="seg" style="margin-bottom:8px"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">With players</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">With bank / harbor</button></div>`;
     if (md.tab === 'bank') {
       const ratios = harborRatios(v, S.me);
-      return `${tabs}<div class="muted">Give</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bgive === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bgive" data-k="${k}" ${p.res[k] >= ratios[k] ? '' : 'disabled'}><span class="ic">${RES_INFO[k].icon}</span>${ratios[k]}:1 (${p.res[k]})</button>`).join('')}</div>
-        <div class="muted" style="margin-top:6px">Get 1</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bget === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bget" data-k="${k}" ${md.bgive === k || v.bank[k] < 1 ? 'disabled' : ''}><span class="ic">${RES_INFO[k].icon}</span>${RES_INFO[k].name}</button>`).join('')}</div>
+      return `${tabs}<div class="muted">Give</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bgive === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bgive" data-k="${k}" ${p.res[k] >= ratios[k] ? '' : 'disabled'}><span class="ic">${resIcon(k, 20)}</span>${ratios[k]}:1 (${p.res[k]})</button>`).join('')}</div>
+        <div class="muted" style="margin-top:6px">Get 1</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bget === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bget" data-k="${k}" ${md.bgive === k || v.bank[k] < 1 ? 'disabled' : ''}><span class="ic">${resIcon(k, 20)}</span>${RES_INFO[k].name}</button>`).join('')}</div>
         <div class="row" style="margin-top:10px"><button class="btn green" data-act="bankGo" ${md.bgive && md.bget && md.bgive !== md.bget && p.res[md.bgive] >= ratios[md.bgive] ? '' : 'disabled'}>Trade</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Done</button></div>`;
     }
     const g = sumRes(md.give), w = sumRes(md.get);
@@ -929,7 +940,7 @@ const MODALS = {
     const sel = S.ui.md.gold || (S.ui.md.gold = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
     const tot = sumRes(sel);
     const tre = (v.log.slice(-4).some(e => e.t && e.t.includes('sunken treasure')));
-    return `<h3>💰 ${tre ? 'Sunken treasure' : 'Gold vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
+    return `<h3>${tre && hasArt('treasure_chest') ? AIMG('treasure_chest', 'h3img') : '💰'} ${tre ? 'Sunken treasure' : 'Gold vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
       <div class="stepgrid">${RES.map(k => stepper(k, sel[k], Math.min(v.bank[k], sel[k] + n - tot), 'goldStep')).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${n}</span><button class="btn green" data-act="goldGo" ${tot === n ? '' : 'disabled'}>Take</button></div>`;
   },
@@ -945,7 +956,7 @@ const MODALS = {
       const sel = S.ui.md.sel || [];
       const need = sub === 'windfall' ? 2 : 1;
       return `<h3>${DEV_INFO[sub].name}: pick ${need === 2 ? 'two resources' : 'a resource'}</h3>
-        <div class="pickgrid">${RES.map(k => `<button class="pick ${sel.includes(k) ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="cardPick" data-k="${k}"><span class="ic">${RES_INFO[k].icon}</span>${RES_INFO[k].name}${sel.filter(x => x === k).length > 1 ? ' ×2' : ''}</button>`).join('')}</div>
+        <div class="pickgrid">${RES.map(k => `<button class="pick ${sel.includes(k) ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="cardPick" data-k="${k}"><span class="ic">${resIcon(k, 20)}</span>${RES_INFO[k].name}${sel.filter(x => x === k).length > 1 ? ' ×2' : ''}</button>`).join('')}</div>
         <div class="row" style="margin-top:10px"><button class="btn green" data-act="cardGo" ${sel.length === need ? '' : 'disabled'}>Play</button><button class="btn alt small" data-act="cardBack">Back</button></div>`;
     }
     const groups = {};
@@ -953,13 +964,14 @@ const MODALS = {
     const canPlayPhase = mine && !v.devPlayed && (v.phase === 'main' || v.phase === 'roll');
     const list = Object.entries(groups).map(([t, g]) => {
       const okPhase = canPlayPhase && t !== 'landmark' && (t === 'militia' || v.phase === 'main') && g.ready > 0;
-      return `<div class="dev"><div class="art">${icon[t]}</div><div class="d"><b>${DEV_INFO[t].name} ×${g.n}</b>${DEV_INFO[t].desc}${g.ready < g.n && t !== 'landmark' ? ' <i>(new cards can be played next turn)</i>' : ''}</div>
+      const fn = 'fortune_' + (t === 'monopoly' ? 'market' : t);
+      return `<div class="dev"><div class="art ${hasArt(fn) ? 'img' : ''}">${hasArt(fn) ? AIMG(fn, 'cardimg') : icon[t]}</div><div class="d"><b>${DEV_INFO[t].name} ×${g.n}</b>${DEV_INFO[t].desc}${g.ready < g.n && t !== 'landmark' ? ' <i>(new cards can be played next turn)</i>' : ''}</div>
         ${t !== 'landmark' ? `<button class="btn small" data-act="playCard" data-c="${t}" ${okPhase ? '' : 'disabled'}>Play</button>` : ''}</div>`;
     }).join('');
     return `<h3>Fortune cards</h3>${list || '<p class="muted">No cards yet. Buy one for 🐑🌾🪨.</p>'}
       ${v.devPlayed && mine ? '<p class="muted">You already played a card this turn.</p>' : ''}
-      ${v.options.isles ? (() => { const hb = Object.keys(v.buildings).some(x => v.buildings[x].owner === S.me && v.board.vertices[x].harbor); const st = LIGHT_STAGES[p.light]; return `<div class="dev"><div class="art">🗼</div><div class="d"><b>Lighthouse · stage ${p.light}/4</b>${p.light >= 4 ? 'Lit! +2 points.' : `Four stages, built from a harbor village or town. Lit = +2 points, first lit +1 more${v.lightFirst !== null ? ` (${esc(v.players[v.lightFirst].name)} was first)` : ''}.`}${hb ? '' : ' <i>Needs a building on a harbor.</i>'}</div>${p.light < 4 ? `<button class="btn small" data-act="buildLight" ${canBuildNow(v) && hb && hasRes(p.res, st) ? '' : 'disabled'}>Build ${costHtml(st)}</button>` : ''}</div>
-        <div class="dev"><div class="art">🧵</div><div class="d"><b>Cloth: ${p.cloth}</b>Every 2 cloth is a point (${clothVP(p)} now). Weaver hamlets trade cloth on their number with anyone who has a building on or beside the hamlet, or a ship touching it.</div></div>`; })() : ''}
+      ${v.options.isles ? (() => { const hb = Object.keys(v.buildings).some(x => v.buildings[x].owner === S.me && v.board.vertices[x].harbor); const st = LIGHT_STAGES[p.light]; return `<div class="dev"><div class="art ${hasArt('lighthouse_1') ? 'img' : ''}">${hasArt('lighthouse_1') ? AIMG('lighthouse_' + Math.max(1, p.light), 'lhimg') : '🗼'}</div><div class="d"><b>Lighthouse · stage ${p.light}/4</b>${p.light >= 4 ? 'Lit! +2 points.' : `Four stages, built from a harbor village or town. Lit = +2 points, first lit +1 more${v.lightFirst !== null ? ` (${esc(v.players[v.lightFirst].name)} was first)` : ''}.`}${hb ? '' : ' <i>Needs a building on a harbor.</i>'}</div>${p.light < 4 ? `<button class="btn small" data-act="buildLight" ${canBuildNow(v) && hb && hasRes(p.res, st) ? '' : 'disabled'}>Build ${costHtml(st)}</button>` : ''}</div>
+        <div class="dev"><div class="art">${hasArt('res_cloth') ? AIMG('res_cloth', 'mimg') : '🧵'}</div><div class="d"><b>Cloth: ${p.cloth}</b>Every 2 cloth is a point (${clothVP(p)} now). Weaver hamlets trade cloth on their number with anyone who has a building on or beside the hamlet, or a ship touching it.</div></div>`; })() : ''}
       ${v.options.fleets ? `<div class="dev"><div class="art">💨</div><div class="d"><b>Swift Sails</b>${p.swift ? 'Fitted: you can set sail twice each turn.' : 'Permanent upgrade: set sail twice each turn.'}</div>${p.swift ? '' : `<button class="btn small" data-act="buySwift" ${canBuildNow(v) && hasRes(p.res, COST.swift) ? '' : 'disabled'}>Fit ${costHtml(COST.swift)}</button>`}</div>` : ''}
       <div class="row" style="margin-top:8px"><span class="muted grow">${v.deckCount} left in the deck</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
@@ -1019,7 +1031,7 @@ const MODALS = {
       const pips = [1, 2, 3, 4].map(i => `<span class="hp ${i <= lvl ? 'on' : ''}">${i}</span>`).join('');
       const others = v.players.filter(q => q.id !== me && q.halls[k]).map(q => `<span style="color:${q.color}">${esc(q.name)} ${q.halls[k]}</span>`).join(' · ');
       const next = lvl < 4 ? H.perks[lvl] || 'Basic hall' : 'Complete';
-      return `<div class="dev"><div class="art">${H.icon}</div><div class="d"><b>${H.name}</b> ${pips}${holder !== null ? ` <span class="muted">Charter: ${esc(v.players[holder].name)}</span>` : ''}<br>
+      return `<div class="dev"><div class="art">${hasArt('hall_' + k) ? AIMG('hall_' + k, 'mimg') : H.icon}</div><div class="d"><b>${H.name}</b> ${pips}${holder !== null ? ` <span class="muted">Charter: ${esc(v.players[holder].name)}</span>` : ''}<br>
         <span class="muted">Next: ${lvl < 4 ? (lvl === 0 ? 'Level 1 (step toward the perks)' : `Level ${lvl + 1}: ${next}`) : 'Complete'}</span>${others ? `<br><small>${others}</small>` : ''}</div>
         ${lvl < 4 ? `<button class="btn small" data-act="hallUp" data-h="${k}" ${build && myTown && p.res[H.res] >= lvl + 1 ? '' : 'disabled'}>Raise ${resIcon(H.res, 13).repeat(lvl + 1)}</button>` : ''}</div>`;
     }).join('');
@@ -1041,7 +1053,7 @@ const MODALS = {
       ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
       ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
-      <div class="row" style="margin-bottom:8px"><span class="grow">Bank</span>${RES.map(k => `${RES_INFO[k].icon}${v.bank[k]}`).join(' ')}</div>
+      <div class="row" style="margin-bottom:8px"><span class="grow">Bank</span>${RES.map(k => `${resIcon(k, 20)}${v.bank[k]}`).join(' ')}</div>
       <div class="row">
         <button class="btn alt small" data-act="rules">How to play</button>
         <button class="btn alt small" data-act="reload">Reload app</button>
@@ -1225,6 +1237,9 @@ document.addEventListener('keydown', e => {
 document.addEventListener('contextmenu', e => { if (S.screen === 'game' && S.ui.pending) { e.preventDefault(); ACT.cancelPending(); } });
 
 // ---------------- boot ----------------
+// Decode every painted image up front so the board never waits on one mid-game.
+const ART_KEEP = [];
+(async () => { const { ARTMAP } = await import('./artmap.js'); for (const n of Object.keys(ARTMAP)) { const im = new Image(); im.decoding = 'async'; im.src = artUrl(n); ART_KEEP.push(im); im.decode?.().catch(() => {}); } })();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
 }

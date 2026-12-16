@@ -1,5 +1,23 @@
 // SVG board renderer: illustrated tiles, beach-rimmed islands, 3D pieces.
 import { PIPS } from './board.js';
+import { ARTMAP } from './artmap.js';
+
+// ---------- painted art (Gemini set in /art); anything missing falls back to the drawn version ----------
+export const hasArt = n => !!ARTMAP[n];
+export const artUrl = n => `art/${n}.webp`;
+const CID = { '#c8352b': 'red', '#2f5fb3': 'blue', '#e27a1f': 'orange', '#f1ede2': 'white', '#3d8b3d': 'green', '#7a4b2a': 'brown' };
+export const colorId = hex => CID[String(hex || '').toLowerCase()] || 'red';
+// image in SVG, bottom-centre at (cx, by), height h (board units)
+function artImg(n, cx, by, h, extra = '') {
+  const [w0, h0] = ARTMAP[n], w = h * w0 / h0;
+  return `<image href="${artUrl(n)}" x="${(cx - w / 2).toFixed(1)}" y="${(by - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" ${extra}/>`;
+}
+// image centred at (cx, cy) with width w
+function artMid(n, cx, cy, w, extra = '') {
+  const [w0, h0] = ARTMAP[n], h = w * h0 / w0;
+  return `<image href="${artUrl(n)}" x="${(cx - w / 2).toFixed(1)}" y="${(cy - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" ${extra}/>`;
+}
+const RES_ARTNAME = { timber: 'res_timber', clay: 'res_brick', wool: 'res_wool', grain: 'res_grain', ore: 'res_ore', coin: 'res_coin', cloth: 'res_cloth' };
 
 const S = 100; // unit scale (hex radius)
 const R3 = Math.sqrt(3);
@@ -95,9 +113,14 @@ const RES_ART = {
   ore: `<g transform="translate(0 7)"><path d="M-16 0 L-12 -12 L-2 -17 L10 -13 L16 -2 L12 0 Z" fill="#9aa1aa" stroke="#3e434a" stroke-width="1.5"/><path d="M-2 -17 L10 -13 L16 -2 L4 -6 Z" fill="#6f757e"/><path d="M-9 -8 L-4 -10" stroke="#e3e7ec" stroke-width="2"/></g>`,
 };
 export function resIcon(k, size = 22) {
+  const an = RES_ARTNAME[k];
+  if (an && hasArt(an)) return `<img class="ricon" src="${artUrl(an)}" width="${size}" height="${size}" alt="" draggable="false">`;
   return `<svg class="ricon" width="${size}" height="${size}" viewBox="-20 -20 40 40" aria-hidden="true">${RES_ART[k] || ''}</svg>`;
 }
 export function pieceIcon(k, color = '#c8352b', size = 30) {
+  const an = ['road', 'ship', 'village', 'town', 'camel', 'warden'].includes(k) ? `${k === 'warden' ? 'warden_active' : k}_${colorId(color)}`
+    : k === 'coin' ? 'res_coin' : k === 'card' ? 'card_back' : k === 'realm' ? 'btn_realm' : k === 'trade' ? 'btn_trade' : k === 'sail' ? 'btn_sail' : k === 'hall' ? 'hall_guard' : null;
+  if (an && hasArt(an)) return `<img class="picon" src="${artUrl(an)}" width="${size}" height="${size}" alt="" draggable="false">`;
   const body = k === 'road' ? `<g transform="rotate(-20)">${roadShape(-17, 17, color)}</g>`
     : k === 'ship' ? `<g transform="translate(0 10) scale(.9)">${boat(color)}</g>`
     : k === 'village' ? `<g transform="translate(0 6) scale(1.1)">${house(color)}</g>`
@@ -170,10 +193,12 @@ function boat(color, dark = false) {
     <path d="M-1 -36 L10 -39 L-1 -42 Z" fill="${color}" stroke="#1a0f06" stroke-width="1"/>`;
 }
 const at = (x, y, inner, cls = '', scale = 1) => `<g class="${cls}" style="transform-origin:${x}px ${y}px"><g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale})" filter="url(#f-soft)">${inner}</g></g>`;
-const village = (x, y, c, cls) => at(x, y, house(c), cls, 1.55);
-const town = (x, y, c, cls) => at(x, y, townShape(c), cls, 1.6);
-const ship = (x, y, c, cls) => at(x, y + 10, boat(c), cls, 1.2);
+const atImg = (x, y, inner, cls = '') => `<g class="${cls}" style="transform-origin:${x}px ${y}px">${inner}</g>`;
+const village = (x, y, c, cls) => hasArt('village_' + colorId(c)) ? atImg(x, y, artImg('village_' + colorId(c), x, y + 18, 58), cls) : at(x, y, house(c), cls, 1.55);
+const town = (x, y, c, cls) => hasArt('town_' + colorId(c)) ? atImg(x, y, artImg('town_' + colorId(c), x, y + 20, 76), cls) : at(x, y, townShape(c), cls, 1.6);
+const ship = (x, y, c, cls) => hasArt('ship_' + colorId(c)) ? atImg(x, y, artImg('ship_' + colorId(c), x, y + 26, 72), cls) : at(x, y + 10, boat(c), cls, 1.2);
 function banditSvg(x, y) {
+  if (hasArt('bandit')) return `<g pointer-events="none">${artImg('bandit', x, y + 32, 66)}</g>`;
   return `<g transform="translate(${x} ${y})" filter="url(#f-soft)" pointer-events="none">
     <ellipse cx="0" cy="27" rx="16" ry="5" fill="rgba(0,0,0,.3)"/>
     <path d="M-15 27 Q-17 3 -8 -6 L8 -6 Q17 3 15 27 Z" fill="#2a2726" stroke="#000" stroke-width="1.8"/>
@@ -181,12 +206,13 @@ function banditSvg(x, y) {
     <circle cx="0" cy="-14" r="10.5" fill="#2a2726" stroke="#000" stroke-width="1.8"/><circle cx="-3" cy="-17" r="3" fill="#555"/>
   </g>`;
 }
-const raiderSvg = (x, y) => `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
+const raiderSvg = (x, y) => hasArt('sea_raider') ? `<g pointer-events="none">${artImg('sea_raider', x, y + 34, 84)}</g>` : `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
 
 // ---------- paper/ground texture (made once, in the browser) ----------
 let TEX = null;
 function texture() {
   if (TEX !== null) return TEX;
+  if (hasArt('land_texture')) return (TEX = artUrl('land_texture'));
   TEX = '';
   try {
     const n = 160, c = document.createElement('canvas'); c.width = c.height = n;
@@ -211,6 +237,9 @@ function defs() {
   ${Object.entries(GROUND).map(([k, c]) => `<radialGradient id="g-${k}" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></radialGradient>`).join('')}
   <radialGradient id="g-token" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecdcb4"/></radialGradient>
   ${Object.entries(ART).map(([k, v]) => `<g id="a-${k}">${v}</g>`).join('')}
+  ${hasArt('ocean_tile') ? `<pattern id="p-ocean" width="420" height="420" patternUnits="userSpaceOnUse"><image href="${artUrl('ocean_tile')}" width="420" height="420"/></pattern>` : ''}
+  ${hasArt('beach_rim') ? `<pattern id="p-beach" width="260" height="260" patternUnits="userSpaceOnUse"><image href="${artUrl('beach_rim')}" width="260" height="260"/></pattern>` : ''}
+  <clipPath id="hexclip2"><polygon points="${hexPoints(0, 0, S * 1.012)}"/></clipPath>
   <clipPath id="hexclip"><polygon points="${hexPoints(0, 0, S * 0.995)}"/></clipPath>
   <linearGradient id="bevel" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="rgba(255,255,230,.26)"/><stop offset=".45" stop-color="rgba(255,255,230,0)"/><stop offset=".6" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(40,25,5,.16)"/></linearGradient>
   <radialGradient id="g-sea-deep" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#2a8fbf"/><stop offset="1" stop-color="#11507f"/></radialGradient>
@@ -312,6 +341,10 @@ function scenery(vb, b) {
   const L = Math.min(vb[2], vb[3]) * 0.27;
   const shape = `M${-0.3 * L} ${0.3 * L} L${-0.3 * L} ${-1.05 * L} Q${0.05 * L} ${-1.0 * L} ${0.22 * L} ${-0.72 * L} Q${0.32 * L} ${-0.48 * L} ${0.62 * L} ${-0.36 * L} Q${0.98 * L} ${-0.22 * L} ${1.12 * L} ${0.02 * L} L${1.3 * L} ${0.3 * L} Z`;
   const coast = (cx, cy, flip) => {
+    if (hasArt('shore_left')) {
+      const [sw, sh] = ARTMAP.shore_left, w = L * 1.7, h = w * sh / sw;
+      return `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none"><image href="${artUrl('shore_left')}" x="${(-0.12 * w).toFixed(1)}" y="${(-h + 0.06 * h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/></g>`;
+    }
     const u = (id, x, y, sc, f = false) => `<use href="#a-${id}" transform="translate(${(x * L).toFixed(1)} ${(y * L).toFixed(1)}) scale(${(f ? -1 : 1) * sc} ${sc})"/>`;
     let o = `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none">`;
     o += `<path d="${shape}" fill="#2fa3c4" stroke="#2fa3c4" stroke-width="${L * 0.34}" stroke-linejoin="round" opacity=".28"/>`;
@@ -324,7 +357,7 @@ function scenery(vb, b) {
     o += u('rock', 0.98, -0.02, L / 70) + u('rock', 0.3, -0.55, L / 90) + u('bush', -0.05, -0.55, L / 80) + u('bush', 0.25, -0.25, L / 70) + u('tree', -0.15, -0.3, L / 75) + u('tree', 0.05, -0.12, L / 70);
     return o + `</g>`;
   };
-  const deco = (x, y, sc) => `<use href="#a-boatdeco" transform="translate(${x} ${y}) scale(${sc})" pointer-events="none"/>`;
+  const deco = (x, y, sc) => hasArt('sailboat_deco') ? `<g pointer-events="none">${artImg('sailboat_deco', x, y, sc * 70)}</g>` : `<use href="#a-boatdeco" transform="translate(${x} ${y}) scale(${sc})" pointer-events="none"/>`;
   return coast(vb[0], vb[1] + vb[3], false) + coast(vb[0] + vb[2], vb[1] + vb[3], true)
     + deco(vb[0] + vb[2] * 0.62, vb[1] + vb[3] * 0.96, L / 260);
 }
@@ -355,7 +388,7 @@ export function renderBoard(view, ui) {
   const pend = ui.pending;
   const vbs = vb.map(n => n.toFixed(1)).join(' ');
   let out = `<svg class="board" viewBox="${vbs}" data-vb="${vbs}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defs()}<g>`;
-  out += `<rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#p-wave)" pointer-events="none"/>`;
+  out += `<rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
   out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
   out += scenery(vb, b);
   out += oceanGrid(b, vb);
@@ -364,20 +397,26 @@ export function renderBoard(view, ui) {
   const under = (r, fill, sw, op = 1, extra = '') => `<g opacity="${op}" pointer-events="none" ${extra}>${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('')}</g>`;
   out += under(1.5, '#2fa3c4', 40, 0.25) + under(1.34, '#45b9d2', 32, 0.4) + under(1.2, '#7fd6e2', 24, 0.55);
   out += `<g pointer-events="none" opacity=".75">${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.2)}" fill="none" stroke="#f4fbff" stroke-width="5" stroke-dasharray="14 9" stroke-linejoin="round"/>`).join('')}</g>`;
-  out += under(1.14, '#d9bd7c', 20) + under(1.09, '#efd99c', 14) + under(1.03, '#f7e8bd', 6);
+  out += under(1.14, '#d9bd7c', 20) + under(1.09, hasArt('beach_rim') ? 'url(#p-beach)' : '#efd99c', 14) + under(1.03, '#f7e8bd', 6);
   // harbors: wooden piers plus a marker
   for (const hb of b.harbors) {
     const e = b.edges[hb.edge];
     const hx = hb.x * S, hy = hb.y * S;
     for (const vid of e.v) {
       const v = b.vertices[vid];
-      out += `<line x1="${hx}" y1="${hy}" x2="${v.x * S}" y2="${v.y * S}" stroke="#4a2e16" stroke-width="9" stroke-linecap="round"/>`;
-      out += `<line x1="${hx}" y1="${hy}" x2="${v.x * S}" y2="${v.y * S}" stroke="#c8955a" stroke-width="6" stroke-dasharray="7 4"/>`;
+      if (hasArt('harbor_pier')) {
+        const L = Math.hypot(v.x * S - hx, v.y * S - hy), ang = Math.atan2(v.y * S - hy, v.x * S - hx) * 180 / Math.PI;
+        const [pw, ph] = ARTMAP.harbor_pier, th = Math.max(8, L * ph / pw);
+        out += `<g transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(${ang.toFixed(1)})" pointer-events="none"><image href="${artUrl('harbor_pier')}" x="0" y="${(-th / 2).toFixed(1)}" width="${L.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"/></g>`;
+      } else {
+        out += `<line x1="${hx}" y1="${hy}" x2="${v.x * S}" y2="${v.y * S}" stroke="#4a2e16" stroke-width="9" stroke-linecap="round"/>`;
+        out += `<line x1="${hx}" y1="${hy}" x2="${v.x * S}" y2="${v.y * S}" stroke="#c8955a" stroke-width="6" stroke-dasharray="7 4"/>`;
+      }
     }
     const any = hb.type === 'any';
-    out += `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
+    out += hasArt('harbor_badge') ? `<g pointer-events="none">${artMid('harbor_badge', hx, hy, 62)}` : `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
     if (any) out += `<text x="${hx}" y="${hy + 8}" text-anchor="middle" font-size="22" font-weight="900" font-family="Georgia,serif" fill="#3a2612">3:1</text>`;
-    else out += `<g transform="translate(${hx} ${hy - 3}) scale(1.05)">${RES_ART[hb.type]}</g><text x="${hx}" y="${hy + 31}" text-anchor="middle" font-size="17" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="4" paint-order="stroke">2:1</text>`;
+    else out += `${hasArt(RES_ARTNAME[hb.type]) ? artMid(RES_ARTNAME[hb.type], hx, hy - 2, 38) : `<g transform="translate(${hx} ${hy - 3}) scale(1.05)">${RES_ART[hb.type]}</g>`}<text x="${hx}" y="${hy + 31}" text-anchor="middle" font-size="17" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="4" paint-order="stroke">2:1</text>`;
     out += `</g>`;
   }
   // tiles
@@ -389,8 +428,16 @@ export function renderBoard(view, ui) {
     if (t === 'sea') {
       out += `<polygon points="${hexPoints(x, y, S)}" fill="rgba(255,255,255,0.001)" stroke="rgba(190,225,255,.13)" stroke-width="2.5"/>`;
     } else {
-      out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
-      out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip)" pointer-events="none">${decoration(t, h.id * 31 + 7)}</g>`;
+      const tn = 'tile_' + (t === 'fog' ? 'mist' : t);
+      if (hasArt(tn)) {
+        // painted tile, cut to the hex; every other one mirrored so neighbours don't look stamped
+        const rot = (h.id * 7 + 3) % 2 ? 'scale(-1 1)' : '';
+        out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
+        out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip2)"><image href="${artUrl(tn)}" x="-118" y="-118" width="236" height="236" transform="${rot}" preserveAspectRatio="xMidYMid slice"/></g>`;
+      } else {
+        out += `<polygon points="${hexPoints(x, y, S * 1.005)}" fill="url(#g-${t})"/>`;
+        out += `<g transform="translate(${x} ${y})" clip-path="url(#hexclip)" pointer-events="none">${decoration(t, h.id * 31 + 7)}</g>`;
+      }
       out += `<polygon points="${hexPoints(x, y, S * 0.955)}" fill="none" stroke="url(#bevel)" stroke-width="10" stroke-linejoin="round" pointer-events="none"/>`;
       out += `<polygon points="${hexPoints(x, y, S)}" fill="none" stroke="rgba(60,40,15,.1)" stroke-width="1" pointer-events="none"/>`;
     }
@@ -408,8 +455,11 @@ export function renderBoard(view, ui) {
     if (t === 'fog') out += `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="50" font-weight="900" font-family="Georgia,serif" fill="rgba(70,85,100,.7)" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">?</text>`;
     if (h.token) {
       const red = h.token === 6 || h.token === 8, ink = red ? '#c1271d' : '#2a1a0a';
-      out += `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${x}" cy="${y + 4}" r="36" fill="${hot ? '#fff3b0' : 'url(#g-token)'}" stroke="${hot ? '#f0b020' : '#9a7a48'}" stroke-width="${hot ? 6 : 2.5}"/>`;
-      out += `<circle cx="${x}" cy="${y + 4}" r="31" fill="none" stroke="rgba(150,115,60,.35)" stroke-width="1.5"/>`;
+      if (hasArt('token_blank')) out += `<g pointer-events="none">${artMid(hot && hasArt('token_hot') ? 'token_hot' : 'token_blank', x, y + 4, 80)}`;
+      else {
+        out += `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${x}" cy="${y + 4}" r="36" fill="${hot ? '#fff3b0' : 'url(#g-token)'}" stroke="${hot ? '#f0b020' : '#9a7a48'}" stroke-width="${hot ? 6 : 2.5}"/>`;
+        out += `<circle cx="${x}" cy="${y + 4}" r="31" fill="none" stroke="rgba(150,115,60,.35)" stroke-width="1.5"/>`;
+      }
       out += `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="${red ? 38 : 35}" font-weight="900" font-family="Georgia,'Times New Roman',serif" fill="${ink}">${h.token}</text>`;
       const p = PIPS(h.token);
       for (let i = 0; i < p; i++) out += `<circle cx="${x + (i - (p - 1) / 2) * 6.5}" cy="${y + 28}" r="2.6" fill="${ink}"/>`;
@@ -428,6 +478,11 @@ export function renderBoard(view, ui) {
     const s = seg(eid, 0.2);
     const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
     let ang = s.ang; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    const rn = 'road_' + colorId(color);
+    if (hasArt(rn)) {
+      const [rw, rh] = ARTMAP[rn], L = len * 1.12, th = Math.max(20, L * rh / rw * 1.15);
+      return `<g class="${cls}" style="transform-origin:${s.mx}px ${s.my}px"><g transform="translate(${s.mx.toFixed(1)} ${s.my.toFixed(1)}) rotate(${ang.toFixed(1)})"><image href="${artUrl(rn)}" x="${(-L / 2).toFixed(1)}" y="${(-th / 2).toFixed(1)}" width="${L.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"/></g></g>`;
+    }
     // extrusion goes straight down the screen, the bar itself follows the edge
     const d = shade(color, -0.42), hl = shade(color, 0.4);
     const bar = (fill, dy, sw) => `<g transform="translate(${s.mx.toFixed(1)} ${(s.my + dy).toFixed(1)}) rotate(${ang.toFixed(1)})"><rect x="${-len / 2}" y="-6.5" width="${len}" height="13" rx="3" fill="${fill}" stroke="#1a0f06" stroke-width="${sw}"/></g>`;
@@ -440,11 +495,12 @@ export function renderBoard(view, ui) {
     const s0 = seg(eid, -0.04), nx = -(s0.y2 - s0.y1) * 0.12, ny = (s0.x2 - s0.x1) * 0.12;
     const d = `M${s0.x1.toFixed(1)} ${s0.y1.toFixed(1)} Q${(s0.mx + nx).toFixed(1)} ${(s0.my + ny).toFixed(1)} ${s0.x2.toFixed(1)} ${s0.y2.toFixed(1)}`;
     out += `<g pointer-events="none"><path d="${d}" fill="none" stroke="#2f6f9a" stroke-width="20" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#5db8e8" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#bfe9ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 14" opacity=".8"/></g>`;
-    if (view.roads[eid] !== undefined) { const s1 = seg(eid, 0.18); out += `<g pointer-events="none"><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#8d8577" stroke-width="24" stroke-linecap="round"/><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#bdb4a2" stroke-width="18" stroke-linecap="round" stroke-dasharray="6 3"/></g>`; }
+    if (view.roads[eid] !== undefined) { const s1 = seg(eid, 0.18); if (hasArt('bridge')) { let ang = s1.ang; if (ang > 90) ang -= 180; if (ang < -90) ang += 180; const L = Math.hypot(s1.x2 - s1.x1, s1.y2 - s1.y1) * 1.3, [bw, bh] = ARTMAP.bridge, th = L * bh / bw; out += `<g pointer-events="none" transform="translate(${s1.mx.toFixed(1)} ${(s1.my + 4).toFixed(1)}) rotate(${ang.toFixed(1)})"><image href="${artUrl('bridge')}" x="${(-L / 2).toFixed(1)}" y="${(-th / 2).toFixed(1)}" width="${L.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"/></g>`; } else  out += `<g pointer-events="none"><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#8d8577" stroke-width="24" stroke-linecap="round"/><line x1="${s1.x1}" y1="${s1.y1 + 4}" x2="${s1.x2}" y2="${s1.y2 + 4}" stroke="#bdb4a2" stroke-width="18" stroke-linecap="round" stroke-dasharray="6 3"/></g>`; }
   }
   for (const hm of view.hamlets || []) {
     const v = b.vertices[hm.v], x = v.x * S, y = v.y * S;
     const hot = view.dice && view.dice[0] + view.dice[1] === hm.token;
+    if (hasArt('weaver_hamlet')) { out += `<g pointer-events="none">${artImg('weaver_hamlet', x, y + 10, 54)}<g transform="translate(${(x + 24).toFixed(1)} ${(y - 40).toFixed(1)}) scale(1.5)"><circle r="9" fill="${hot ? '#fff3b0' : '#f6ecd6'}" stroke="${hot ? '#f0b020' : '#7a5a2a'}" stroke-width="${hot ? 2.6 : 1.6}"/><text y="3.7" text-anchor="middle" font-size="11" font-weight="900" font-family="Georgia,serif" fill="#2a1a0a">${hm.token}</text></g></g>`; continue; }
     out += `<g transform="translate(${x.toFixed(1)} ${(y - 12).toFixed(1)}) scale(1.5)" pointer-events="none">
       <ellipse cx="0" cy="12" rx="18" ry="5" fill="rgba(0,0,0,.28)"/>
       <path d="M-14 11 L-14 -2 L0 -14 L14 -2 L14 11 Z" fill="#e9d2a0" stroke="#4a2e16" stroke-width="1.6" stroke-linejoin="round"/>
@@ -456,6 +512,7 @@ export function renderBoard(view, ui) {
     const v = b.vertices[f.v], x = v.x * S, y = v.y * S;
     const can = ui.stormable && ui.stormable.includes(f.v);
     const sel = pend && pend.kind === 'fort' && pend.id === f.v;
+    if (hasArt('pirate_fort')) { out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : 'pointer-events="none"'} class="${sel ? 'ghost' : ''}">${can ? `<circle cx="${x}" cy="${y - 20}" r="36" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="4" stroke-dasharray="8 6"/>` : ''}${artImg(f.hits && hasArt('pirate_fort_damaged') ? 'pirate_fort_damaged' : 'pirate_fort', x, y + 8, 62)}</g>`; continue; }
     out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : 'pointer-events="none"'} class="${sel ? 'ghost' : ''}" transform="translate(${x.toFixed(1)} ${(y - 14).toFixed(1)}) scale(1.6)">
       ${can ? `<circle cx="0" cy="0" r="22" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="2.5" stroke-dasharray="5 4"/>` : ''}
       <ellipse cx="0" cy="12" rx="17" ry="5" fill="rgba(0,0,0,.3)"/>
@@ -467,6 +524,7 @@ export function renderBoard(view, ui) {
   }
   for (const cv of view.castaways || []) {
     const v = b.vertices[cv], x = v.x * S, y = v.y * S;
+    if (hasArt('castaway')) { out += `<g class="castaway" pointer-events="none">${artImg('castaway', x, y + 12, 60)}<text x="${x}" y="${y - 52}" text-anchor="middle" font-size="20" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#7a1a10" stroke-width="4.5" paint-order="stroke">SOS</text></g>`; continue; }
     out += `<g class="castaway" transform="translate(${x.toFixed(1)} ${(y - 10).toFixed(1)}) scale(1.6)" pointer-events="none">
       <ellipse cx="0" cy="12" rx="20" ry="6" fill="rgba(0,0,0,.25)"/>
       <rect x="-17" y="4" width="34" height="8" rx="2" fill="#a8763f" stroke="#4a2e16" stroke-width="1.6"/>
@@ -480,6 +538,7 @@ export function renderBoard(view, ui) {
   }
   if (view.oasis !== null && view.oasis !== undefined) {
     const oh = b.hexes[view.oasis], ox = oh.x * S - 34, oy = oh.y * S + 40;
+    if (hasArt('oasis')) out += `<g pointer-events="none">${artImg('oasis', ox + 8, oy + 18, 62)}</g>`; else
     out += `<g pointer-events="none"><ellipse cx="${ox}" cy="${oy}" rx="26" ry="11" fill="#3b9ad0" stroke="#e9d9a6" stroke-width="4"/><ellipse cx="${ox - 6}" cy="${oy - 3}" rx="10" ry="3" fill="#bfe9ff" opacity=".7"/>
       <g transform="translate(${ox + 22} ${oy - 4})"><path d="M0 0 Q2 -18 -1 -34" stroke="#7a5230" stroke-width="4" fill="none"/>${[-60, -20, 20, 60, 100].map(a => `<path d="M-1 -34 q${(Math.cos(a * Math.PI / 180) * 18).toFixed(1)} ${(-8 + Math.sin(a * Math.PI / 180) * 8).toFixed(1)} ${(Math.cos(a * Math.PI / 180) * 26).toFixed(1)} ${(4 + Math.sin(a * Math.PI / 180) * 12).toFixed(1)}" stroke="#3f8a2e" stroke-width="5" fill="none" stroke-linecap="round"/>`).join('')}</g></g>`;
   }
@@ -490,7 +549,8 @@ export function renderBoard(view, ui) {
     }
     for (let i = 0; i < view.camels.length; i++) {
       const eid = view.camels[i], s1 = seg(eid), by = view.camelBy ? view.camelBy[i] : null;
-      out += `<g class="${fresh.e.has(eid) ? 'pop' : ''}" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})" pointer-events="none">${camel(by !== null && by !== undefined ? colorOf(by) : '#c8352b')}</g>`;
+      const cc = by !== null && by !== undefined ? colorOf(by) : '#c8352b';
+      out += hasArt('camel_' + colorId(cc)) ? `<g class="${fresh.e.has(eid) ? 'pop' : ''}" style="transform-origin:${s1.mx}px ${s1.my}px" pointer-events="none">${artImg('camel_' + colorId(cc), s1.mx, s1.my + 16, 46)}</g>` : `<g class="${fresh.e.has(eid) ? 'pop' : ''}" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})" pointer-events="none">${camel(cc)}</g>`;
     }
   }
   for (const [eid, owner] of Object.entries(view.roads)) out += roadSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '');
@@ -508,7 +568,7 @@ export function renderBoard(view, ui) {
   if (ui.edgeTargets) targetDots(ui.edgeTargets, 'road');
   if (ui.shipTargets) targetDots(ui.shipTargets, 'ship');
   if (ui.camelTargets) targetDots(ui.camelTargets, 'camel');
-  if (pend && pend.kind === 'camel') { const s1 = seg(pend.id); out += `<g opacity=".75" class="ghost" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})">${camel(ui.myColor)}</g>`; }
+  if (pend && pend.kind === 'camel') { const s1 = seg(pend.id); out += hasArt('camel_' + colorId(ui.myColor)) ? `<g opacity=".75" class="ghost">${artImg('camel_' + colorId(ui.myColor), s1.mx, s1.my + 16, 46)}</g>` : `<g opacity=".75" class="ghost" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})">${camel(ui.myColor)}</g>`; }
   if (ui.sailFrom) for (const eid of ui.sailFrom) { const sg = seg(eid); out += `<circle class="spot" cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="rgba(143,214,255,.25)" stroke="#bfe9ff" stroke-width="4" stroke-dasharray="8 6" pointer-events="none"/><circle data-e="${eid}" data-k="sailfrom" cx="${sg.mx}" cy="${sg.my}" r="34" fill="transparent"/>`; }
   if (ui.sailFromSel != null) { const sg = seg(ui.sailFromSel); out += `<circle cx="${sg.mx}" cy="${sg.my - 10}" r="34" fill="none" stroke="#ffe066" stroke-width="5" pointer-events="none"/>`; }
   // buildings, drawn top to bottom so nearer ones overlap
@@ -524,11 +584,17 @@ export function renderBoard(view, ui) {
   for (const [vid, w] of wd) {
     const v = b.vertices[vid];
     const cls = fresh.v.has(vid) ? 'pop' : '';
+    const wn = (w.active ? 'warden_active_' : 'warden_') + colorId(colorOf(w.owner));
+    if (hasArt(wn)) {
+      const mine = ui.myWardens && ui.myWardens.has(vid), x = v.x * S, y = v.y * S;
+      out += `<g class="${cls}" style="transform-origin:${x}px ${y}px${mine ? ';cursor:pointer' : ''}" ${mine ? `data-wv="${vid}"` : 'pointer-events="none"'}>${w.active ? `<ellipse cx="${x}" cy="${y + 12}" rx="26" ry="9" fill="rgba(255,214,90,.45)" stroke="#ffd65a" stroke-width="2.5"/>` : ''}${artImg(wn, x, y + 16, 70)}${w.rank > 1 ? `<g transform="translate(${x + 18} ${y - 36})"><circle r="10" fill="#2a1a0a" stroke="#ffd65a" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="900" fill="#ffe9a8" font-family="system-ui,sans-serif">${'★'.repeat(1) + w.rank}</text></g>` : ''}${mine ? `<circle cx="${x}" cy="${y - 16}" r="30" fill="transparent"/>` : ''}</g>`;
+      continue;
+    }
     out += `<g class="${cls}" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)" ${ui.myWardens && ui.myWardens.has(vid) ? `data-wv="${vid}" style="cursor:pointer"` : 'pointer-events="none"'}>${wardenShape(colorOf(w.owner), w.rank, w.active)}${ui.myWardens && ui.myWardens.has(vid) ? '<circle r="22" fill="transparent"/>' : ''}</g>`;
   }
   if (pend && pend.kind === 'warden') {
     const v = b.vertices[pend.id];
-    out += `<g opacity=".75" class="ghost" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)">${wardenShape(ui.myColor, 1, false)}</g>`;
+    out += hasArt('warden_' + colorId(ui.myColor)) ? `<g opacity=".75" class="ghost">${artImg('warden_' + colorId(ui.myColor), v.x * S, v.y * S + 16, 70)}</g>` : `<g opacity=".75" class="ghost" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)">${wardenShape(ui.myColor, 1, false)}</g>`;
   }
   if (pend && (pend.kind === 'village' || pend.kind === 'town')) {
     const v = b.vertices[pend.id];
@@ -577,6 +643,7 @@ const PEOPLE = {
 };
 export function portrait(name, color = '#888', bot = false, size = 32) {
   const key = String(name || '').toLowerCase();
+  if (hasArt('portrait_' + key)) return `<img class="portrait pimg" src="${artUrl('portrait_' + key)}" width="${size}" height="${size}" alt="" draggable="false" style="--pc:${color};background:${shade(color, 0.45)}">`;
   let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const p = PEOPLE[key] || { skin: ['#f1c7a1', '#d9a07a', '#a8724f', '#8d5a3c', '#f4d2b6'][h % 5], hair: ['short', 'long', 'curly', 'bun'][(h >> 3) % 4], hc: ['#3a2416', '#6b4423', '#c9a04a', '#1e1612', '#b5582a'][(h >> 5) % 5] };
   const bg = shade(color, 0.35);
