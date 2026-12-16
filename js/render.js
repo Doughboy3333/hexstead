@@ -198,16 +198,29 @@ const LIGHT_PIECE = new Set(['white', 'orange']); // light pieces get a dark out
 const village = (x, y, c, cls) => hasArt('village_' + colorId(c)) ? atImg(x, y, artImg('village_' + colorId(c), x, y + 19, 66), cls, c) : at(x, y, house(c), cls, 1.55);
 const town = (x, y, c, cls) => hasArt('town_' + colorId(c)) ? atImg(x, y, artImg('town_' + colorId(c), x, y + 22, 86), cls, c) : at(x, y, townShape(c), cls, 1.6);
 const ship = (x, y, c, cls) => hasArt('ship_' + colorId(c)) ? atImg(x, y, artImg('ship_' + colorId(c), x, y + 26, 72), cls) : at(x, y + 10, boat(c), cls, 1.2);
+// Palisade: a ring of sharpened stakes around a town (Wardens & Raiders)
+function palisade(x, y) {
+  let o = `<g pointer-events="none"><ellipse cx="${x}" cy="${y + 14}" rx="50" ry="22" fill="rgba(0,0,0,.25)"/>`;
+  const n = 18, back = [], front = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * 46, py = y + 10 + Math.sin(a) * 20, h = 22;
+    const stake = `<path d="M${(px - 4).toFixed(1)} ${py.toFixed(1)} V${(py - h).toFixed(1)} L${px.toFixed(1)} ${(py - h - 7).toFixed(1)} L${(px + 4).toFixed(1)} ${(py - h).toFixed(1)} V${py.toFixed(1)} Z" fill="${Math.sin(a) > 0 ? '#9a6a38' : '#7a5028'}" stroke="#2a1608" stroke-width="1.6" stroke-linejoin="round"/>`;
+    (Math.sin(a) > 0 ? front : back).push([py, stake]);
+  }
+  o += back.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('');
+  o += `<path d="M${x - 46} ${y - 2} Q${x} ${y - 22} ${x + 46} ${y - 2}" fill="none" stroke="#5a3a1c" stroke-width="3"/>`;
+  return { back: o + '</g>', front: `<g pointer-events="none">${front.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}<path d="M${x - 46} ${y + 2} Q${x} ${y + 26} ${x + 46} ${y + 2}" fill="none" stroke="#5a3a1c" stroke-width="3"/></g>` };
+}
 function banditSvg(x, y) {
-  if (hasArt('bandit')) return `<g pointer-events="none">${artImg('bandit', x, y + 32, 66)}</g>`;
-  return `<g transform="translate(${x} ${y})" filter="url(#f-soft)" pointer-events="none">
+  if (hasArt('bandit')) return `<g data-i="bandit">${artImg('bandit', x, y + 32, 66)}</g>`;
+  return `<g transform="translate(${x} ${y})" filter="url(#f-soft)" data-i="bandit">
     <ellipse cx="0" cy="27" rx="16" ry="5" fill="rgba(0,0,0,.3)"/>
     <path d="M-15 27 Q-17 3 -8 -6 L8 -6 Q17 3 15 27 Z" fill="#2a2726" stroke="#000" stroke-width="1.8"/>
     <path d="M-10 24 Q-12 6 -6 -2" stroke="#555" stroke-width="2.5" fill="none"/>
     <circle cx="0" cy="-14" r="10.5" fill="#2a2726" stroke="#000" stroke-width="1.8"/><circle cx="-3" cy="-17" r="3" fill="#555"/>
   </g>`;
 }
-const raiderSvg = (x, y) => hasArt('sea_raider') ? `<g pointer-events="none">${artImg('sea_raider', x, y + 34, 84)}</g>` : `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
+const raiderSvg = (x, y) => hasArt('sea_raider') ? `<g data-i="raider">${artImg('sea_raider', x, y + 34, 84)}</g>` : `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
 
 // ---------- paper/ground texture (made once, in the browser) ----------
 let TEX = null;
@@ -239,6 +252,8 @@ function defs() {
   <radialGradient id="g-token" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecdcb4"/></radialGradient>
   ${Object.entries(ART).map(([k, v]) => `<g id="a-${k}">${v}</g>`).join('')}
   ${hasArt('ocean_tile') ? `<pattern id="p-ocean" width="420" height="420" patternUnits="userSpaceOnUse"><image href="${artUrl('ocean_tile')}" width="420" height="420"/></pattern>` : ''}
+  ${hasArt('table_wood') ? `<pattern id="p-wood" width="300" height="300" patternUnits="userSpaceOnUse"><image href="${artUrl('table_wood')}" width="300" height="300"/></pattern>
+  <radialGradient id="g-vignette" cx="50%" cy="50%" r="65%"><stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.45)"/></radialGradient>` : ''}
   ${hasArt('beach_rim') ? `<pattern id="p-beach" width="260" height="260" patternUnits="userSpaceOnUse"><image href="${artUrl('beach_rim')}" width="260" height="260"/></pattern>` : ''}
   <clipPath id="hexclip2"><polygon points="${hexPoints(0, 0, S * 1.012)}"/></clipPath>
   <clipPath id="hexclip"><polygon points="${hexPoints(0, 0, S * 0.995)}"/></clipPath>
@@ -318,13 +333,25 @@ function decoration(terrain, seed) {
 }
 
 // ---------- geometry ----------
+// The board frame: one hexagon (sides parallel to the tile corners' directions) around every hex, like a printed sea frame.
+const FRAME_PAD = 34, FRAME_EDGE = 30;
+function boardFrame(board, pad = FRAME_PAD) {
+  const angs = [0, 1, 2, 3, 4, 5].map(k => (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90)));
+  const ns = angs.map(a => [Math.cos(a), Math.sin(a)]);
+  const d = ns.map(n => Math.max(...board.hexes.flatMap(h => angs.map(a => { const x = h.x * S + S * Math.cos(a), y = h.y * S + S * Math.sin(a); return x * n[0] + y * n[1]; }))) + pad);
+  // rotate normals by 30 degrees: corner k of the frame sits between edges k and k+1
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const [a1, b1] = ns[k], [a2, b2] = ns[(k + 1) % 6], det = a1 * b2 - a2 * b1;
+    pts.push([(d[k] * b2 - d[(k + 1) % 6] * b1) / det, (a1 * d[(k + 1) % 6] - a2 * d[k]) / det]);
+  }
+  return pts;
+}
 export function boardBounds(board) {
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  // fit to the land (and Mist) plus room for harbors and the bandit, not the empty sea around it
-  const land = board.hexes.filter(h => h.terrain !== 'sea');
-  for (const h of (land.length ? land : board.hexes)) { minX = Math.min(minX, h.x); maxX = Math.max(maxX, h.x); minY = Math.min(minY, h.y); maxY = Math.max(maxY, h.y); }
-  const px = 1.3, py = 1.4;
-  return { x: (minX - px) * S, y: (minY - py) * S, w: (maxX - minX + px * 2) * S, h: (maxY - minY + py * 2) * S };
+  const pts = boardFrame(board, FRAME_PAD + FRAME_EDGE + 8);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 // Tall boards are turned sideways so they fill a landscape screen.
 let rotCache = { src: null, out: null };
@@ -337,6 +364,7 @@ function rotated(board) {
 }
 const isLandT = t => t && t !== 'sea' && t !== 'fog';
 
+// convex hull of every hex corner: the outline of the framed board
 // fit the board into the free screen area between the side panels
 function fitBox(bb, fit) {
   if (!fit || !fit.W || !fit.H) return [bb.x, bb.y, bb.w, bb.h];
@@ -397,9 +425,21 @@ export function renderBoard(view, ui) {
   const pend = ui.pending;
   const vbs = vb.map(n => n.toFixed(1)).join(' ');
   let out = `<svg class="board" viewBox="${vbs}" data-vb="${vbs}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defs()}<g>`;
-  out += `<rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
+  const big = `x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}"`;
+  if (hasArt('table_wood')) {
+    // a framed board lying on a wooden table
+    const fr = boardFrame(b), P = pts => pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
+    const outer = P(boardFrame(b, FRAME_PAD + FRAME_EDGE)), inner = P(fr), sea = hasArt('ocean_tile') ? 'p-ocean' : 'g-sea-deep';
+    out += `<rect ${big} fill="url(#p-wood)" pointer-events="none"/><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#g-vignette)" pointer-events="none"/>`;
+    out += `<g pointer-events="none" stroke-linejoin="round">
+      <polygon points="${outer}" transform="translate(8 20)" fill="rgba(0,0,0,.42)" stroke="rgba(0,0,0,.3)" stroke-width="18"/>
+      <polygon points="${outer}" fill="#173a5c" stroke="#0e2740" stroke-width="5"/>
+      <polygon points="${outer}" fill="url(#${sea})" opacity=".55"/>
+      <polygon points="${inner}" fill="url(#${sea})" stroke="#0e2740" stroke-width="4"/>
+      <polygon points="${inner}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2" transform="translate(0 2)"/></g>`;
+  } else out += `<rect ${big} fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
   out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
-  out += scenery(vb, b);
+  if (!hasArt('table_wood')) out += scenery(vb, b);
   const seaWork = (ui.shipTargets && ui.shipTargets.length) || (ui.sailFrom && ui.sailFrom.length) || (ui.hexTargets && [...ui.hexTargets].some(id => b.hexes[id] && b.hexes[id].terrain === 'sea')) || (pend && pend.kind === 'ship');
   if (seaWork) out += `<g class="ogrid">${oceanGrid(b, vb)}</g>`;
   const land = b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog');
@@ -424,7 +464,7 @@ export function renderBoard(view, ui) {
       }
     }
     const any = hb.type === 'any';
-    out += hasArt('harbor_badge') ? `<g pointer-events="none">${artMid('harbor_badge', hx, hy, 62)}` : `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
+    out += hasArt('harbor_badge') ? `<g data-i="harbor:${b.harbors.indexOf(hb)}">${artMid('harbor_badge', hx, hy, 62)}` : `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
     if (any) out += `<text x="${hx}" y="${hy + 8}" text-anchor="middle" font-size="22" font-weight="900" font-family="Georgia,serif" fill="#3a2612">3:1</text>`;
     else out += `${hasArt(RES_ARTNAME[hb.type]) ? artMid(RES_ARTNAME[hb.type], hx, hy - 2, 38) : `<g transform="translate(${hx} ${hy - 3}) scale(1.05)">${RES_ART[hb.type]}</g>`}<text x="${hx}" y="${hy + 31}" text-anchor="middle" font-size="17" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="4" paint-order="stroke">2:1</text>`;
     out += `</g>`;
@@ -465,14 +505,15 @@ export function renderBoard(view, ui) {
     if (t === 'fog') out += `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="50" font-weight="900" font-family="Georgia,serif" fill="rgba(70,85,100,.7)" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">?</text>`;
     if (h.token) {
       const red = h.token === 6 || h.token === 8, ink = red ? '#c1271d' : '#2a1a0a';
-      if (hasArt('token_blank')) out += `<g pointer-events="none">${artMid(hot && hasArt('token_hot') ? 'token_hot' : 'token_blank', x, y + 4, 80)}`;
+      if (hasArt('token_blank')) out += `<g data-i="hex:${h.id}">${artMid(hot && hasArt('token_hot') ? 'token_hot' : 'token_blank', x + 2, y + 7.5, 80)}`;
       else {
         out += `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${x}" cy="${y + 4}" r="36" fill="${hot ? '#fff3b0' : 'url(#g-token)'}" stroke="${hot ? '#f0b020' : '#9a7a48'}" stroke-width="${hot ? 6 : 2.5}"/>`;
         out += `<circle cx="${x}" cy="${y + 4}" r="31" fill="none" stroke="rgba(150,115,60,.35)" stroke-width="1.5"/>`;
       }
-      out += `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="${red ? 38 : 35}" font-weight="900" font-family="Georgia,'Times New Roman',serif" fill="${ink}">${h.token}</text>`;
+      const ny = hasArt('token_blank') ? 12 : 17, py = hasArt('token_blank') ? 23.5 : 28;
+      out += `<text x="${x}" y="${y + ny}" text-anchor="middle" font-size="${red ? 38 : 35}" font-weight="900" font-family="Georgia,'Times New Roman',serif" fill="${ink}">${h.token}</text>`;
       const p = PIPS(h.token);
-      for (let i = 0; i < p; i++) out += `<circle cx="${x + (i - (p - 1) / 2) * 6.5}" cy="${y + 28}" r="2.6" fill="${ink}"/>`;
+      for (let i = 0; i < p; i++) out += `<circle cx="${x + (i - (p - 1) / 2) * 6.5}" cy="${y + py}" r="2.6" fill="${ink}"/>`;
       out += `</g>`;
     }
     if (sel) out += `<polygon class="hexsel" points="${hexPoints(x, y, S * 0.88)}" fill="rgba(255,230,120,.22)" stroke="#ffe066" stroke-width="8" pointer-events="none"/>`;
@@ -510,7 +551,7 @@ export function renderBoard(view, ui) {
   for (const hm of view.hamlets || []) {
     const v = b.vertices[hm.v], x = v.x * S, y = v.y * S;
     const hot = view.dice && view.dice[0] + view.dice[1] === hm.token;
-    if (hasArt('weaver_hamlet')) { out += `<g pointer-events="none">${artImg('weaver_hamlet', x, y + 10, 54)}<g transform="translate(${(x + 24).toFixed(1)} ${(y - 40).toFixed(1)}) scale(1.5)"><circle r="9" fill="${hot ? '#fff3b0' : '#f6ecd6'}" stroke="${hot ? '#f0b020' : '#7a5a2a'}" stroke-width="${hot ? 2.6 : 1.6}"/><text y="3.7" text-anchor="middle" font-size="11" font-weight="900" font-family="Georgia,serif" fill="#2a1a0a">${hm.token}</text></g></g>`; continue; }
+    if (hasArt('weaver_hamlet')) { out += `<g data-i="hamlet:${hm.v}">${artImg('weaver_hamlet', x, y + 10, 54)}<g transform="translate(${(x + 24).toFixed(1)} ${(y - 40).toFixed(1)}) scale(1.5)"><circle r="9" fill="${hot ? '#fff3b0' : '#f6ecd6'}" stroke="${hot ? '#f0b020' : '#7a5a2a'}" stroke-width="${hot ? 2.6 : 1.6}"/><text y="3.7" text-anchor="middle" font-size="11" font-weight="900" font-family="Georgia,serif" fill="#2a1a0a">${hm.token}</text></g></g>`; continue; }
     out += `<g transform="translate(${x.toFixed(1)} ${(y - 12).toFixed(1)}) scale(1.5)" pointer-events="none">
       <ellipse cx="0" cy="12" rx="18" ry="5" fill="rgba(0,0,0,.28)"/>
       <path d="M-14 11 L-14 -2 L0 -14 L14 -2 L14 11 Z" fill="#e9d2a0" stroke="#4a2e16" stroke-width="1.6" stroke-linejoin="round"/>
@@ -522,7 +563,7 @@ export function renderBoard(view, ui) {
     const v = b.vertices[f.v], x = v.x * S, y = v.y * S;
     const can = ui.stormable && ui.stormable.includes(f.v);
     const sel = pend && pend.kind === 'fort' && pend.id === f.v;
-    if (hasArt('pirate_fort')) { out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : 'pointer-events="none"'} class="${sel ? 'ghost' : ''}">${can ? `<circle cx="${x}" cy="${y - 20}" r="36" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="4" stroke-dasharray="8 6"/>` : ''}${artImg(f.hits && hasArt('pirate_fort_damaged') ? 'pirate_fort_damaged' : 'pirate_fort', x, y + 8, 62)}</g>`; continue; }
+    if (hasArt('pirate_fort')) { out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : `data-i="fort:${f.v}"`} class="${sel ? 'ghost' : ''}">${can ? `<circle cx="${x}" cy="${y - 20}" r="36" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="4" stroke-dasharray="8 6"/>` : ''}${artImg(f.hits && hasArt('pirate_fort_damaged') ? 'pirate_fort_damaged' : 'pirate_fort', x, y + 8, 62)}</g>`; continue; }
     out += `<g ${can ? `data-fort="${f.v}" style="cursor:pointer"` : 'pointer-events="none"'} class="${sel ? 'ghost' : ''}" transform="translate(${x.toFixed(1)} ${(y - 14).toFixed(1)}) scale(1.6)">
       ${can ? `<circle cx="0" cy="0" r="22" fill="rgba(255,90,60,.22)" stroke="${sel ? '#fff' : '#ff8a6a'}" stroke-width="2.5" stroke-dasharray="5 4"/>` : ''}
       <ellipse cx="0" cy="12" rx="17" ry="5" fill="rgba(0,0,0,.3)"/>
@@ -534,7 +575,7 @@ export function renderBoard(view, ui) {
   }
   for (const cv of view.castaways || []) {
     const v = b.vertices[cv], x = v.x * S, y = v.y * S;
-    if (hasArt('castaway')) { out += `<g class="castaway" pointer-events="none">${artImg('castaway', x, y + 12, 60)}<text x="${x}" y="${y - 52}" text-anchor="middle" font-size="20" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#7a1a10" stroke-width="4.5" paint-order="stroke">SOS</text></g>`; continue; }
+    if (hasArt('castaway')) { out += `<g class="castaway" data-i="castaway:${cv}">${artImg('castaway', x, y + 12, 60)}<text x="${x}" y="${y - 52}" text-anchor="middle" font-size="20" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#7a1a10" stroke-width="4.5" paint-order="stroke">SOS</text></g>`; continue; }
     out += `<g class="castaway" transform="translate(${x.toFixed(1)} ${(y - 10).toFixed(1)}) scale(1.6)" pointer-events="none">
       <ellipse cx="0" cy="12" rx="20" ry="6" fill="rgba(0,0,0,.25)"/>
       <rect x="-17" y="4" width="34" height="8" rx="2" fill="#a8763f" stroke="#4a2e16" stroke-width="1.6"/>
@@ -548,7 +589,7 @@ export function renderBoard(view, ui) {
   }
   if (view.oasis !== null && view.oasis !== undefined) {
     const oh = b.hexes[view.oasis], ox = oh.x * S - 34, oy = oh.y * S + 40;
-    if (hasArt('oasis')) out += `<g pointer-events="none">${artImg('oasis', ox + 8, oy + 18, 62)}</g>`; else
+    if (hasArt('oasis')) out += `<g data-i="oasis">${artImg('oasis', ox + 8, oy + 18, 62)}</g>`; else
     out += `<g pointer-events="none"><ellipse cx="${ox}" cy="${oy}" rx="26" ry="11" fill="#3b9ad0" stroke="#e9d9a6" stroke-width="4"/><ellipse cx="${ox - 6}" cy="${oy - 3}" rx="10" ry="3" fill="#bfe9ff" opacity=".7"/>
       <g transform="translate(${ox + 22} ${oy - 4})"><path d="M0 0 Q2 -18 -1 -34" stroke="#7a5230" stroke-width="4" fill="none"/>${[-60, -20, 20, 60, 100].map(a => `<path d="M-1 -34 q${(Math.cos(a * Math.PI / 180) * 18).toFixed(1)} ${(-8 + Math.sin(a * Math.PI / 180) * 8).toFixed(1)} ${(Math.cos(a * Math.PI / 180) * 26).toFixed(1)} ${(4 + Math.sin(a * Math.PI / 180) * 12).toFixed(1)}" stroke="#3f8a2e" stroke-width="5" fill="none" stroke-linecap="round"/>`).join('')}</g></g>`;
   }
@@ -560,11 +601,11 @@ export function renderBoard(view, ui) {
     for (let i = 0; i < view.camels.length; i++) {
       const eid = view.camels[i], s1 = seg(eid), by = view.camelBy ? view.camelBy[i] : null;
       const cc = by !== null && by !== undefined ? colorOf(by) : '#c8352b';
-      out += hasArt('camel_' + colorId(cc)) ? `<g class="${fresh.e.has(eid) ? 'pop' : ''}" style="transform-origin:${s1.mx}px ${s1.my}px" pointer-events="none">${artImg('camel_' + colorId(cc), s1.mx, s1.my + 16, 46)}</g>` : `<g class="${fresh.e.has(eid) ? 'pop' : ''}" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})" pointer-events="none">${camel(cc)}</g>`;
+      out += hasArt('camel_' + colorId(cc)) ? `<g class="${fresh.e.has(eid) ? 'pop' : ''}" style="transform-origin:${s1.mx}px ${s1.my}px" data-i="camel:${i}">${artImg('camel_' + colorId(cc), s1.mx, s1.my + 16, 46)}</g>` : `<g class="${fresh.e.has(eid) ? 'pop' : ''}" transform="translate(${s1.mx.toFixed(1)} ${(s1.my - 4).toFixed(1)})" pointer-events="none">${camel(cc)}</g>`;
     }
   }
-  for (const [eid, owner] of Object.entries(view.roads)) out += roadSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '');
-  for (const [eid, owner] of Object.entries(view.ships || {})) out += shipSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '');
+  for (const [eid, owner] of Object.entries(view.roads)) out += `<g data-i="road:${eid}">${roadSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '')}</g>`;
+  for (const [eid, owner] of Object.entries(view.ships || {})) out += `<g data-i="ship:${eid}">${shipSvg(eid, colorOf(owner), fresh.e.has(+eid) ? 'pop' : '')}</g>`;
   if (pend && (pend.kind === 'road' || pend.kind === 'ship')) out += `<g opacity=".72" class="ghost">${pend.kind === 'ship' ? shipSvg(pend.id, ui.myColor) : roadSvg(pend.id, ui.myColor)}</g>`;
   const targetDots = (list, kind) => {
     for (const eid of list) {
@@ -587,7 +628,11 @@ export function renderBoard(view, ui) {
     const v = b.vertices[vid];
     if (pend && pend.kind === 'town' && pend.id === vid) continue;
     const cls = fresh.v.has(vid) ? 'pop' : '';
-    out += bd.type === 'town' ? town(v.x * S, v.y * S, colorOf(bd.owner), cls) : village(v.x * S, v.y * S, colorOf(bd.owner), cls);
+    const wallGhost = pend && pend.kind === 'wall' && pend.id === vid;
+    const pal = bd.wall || wallGhost ? palisade(v.x * S, v.y * S) : null;
+    if (pal) out += `<g class="${wallGhost ? 'ghost' : ''}" ${wallGhost ? 'opacity=".8"' : ''}>${pal.back}</g>`;
+    out += `<g data-i="${bd.type}:${vid}">${bd.type === 'town' ? town(v.x * S, v.y * S, colorOf(bd.owner), cls) : village(v.x * S, v.y * S, colorOf(bd.owner), cls)}</g>`;
+    if (pal) out += `<g ${wallGhost ? 'opacity=".8"' : ''}>${pal.front}</g>`;
   }
   // wardens
   const wd = Object.entries(view.wardens || {}).map(([vid, w]) => [+vid, w]).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
@@ -597,7 +642,7 @@ export function renderBoard(view, ui) {
     const wn = (w.active ? 'warden_active_' : 'warden_') + colorId(colorOf(w.owner));
     if (hasArt(wn)) {
       const mine = ui.myWardens && ui.myWardens.has(vid), x = v.x * S, y = v.y * S;
-      out += `<g class="${cls}" style="transform-origin:${x}px ${y}px${mine ? ';cursor:pointer' : ''}" ${mine ? `data-wv="${vid}"` : 'pointer-events="none"'}>${w.active ? `<ellipse cx="${x}" cy="${y + 12}" rx="26" ry="9" fill="rgba(255,214,90,.45)" stroke="#ffd65a" stroke-width="2.5"/>` : ''}${artImg(wn, x, y + 16, 70)}${w.rank > 1 ? `<g transform="translate(${x + 18} ${y - 36})"><circle r="10" fill="#2a1a0a" stroke="#ffd65a" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="900" fill="#ffe9a8" font-family="system-ui,sans-serif">${'★'.repeat(1) + w.rank}</text></g>` : ''}${mine ? `<circle cx="${x}" cy="${y - 16}" r="30" fill="transparent"/>` : ''}</g>`;
+      out += `<g class="${cls}" style="transform-origin:${x}px ${y}px${mine ? ';cursor:pointer' : ''}" ${mine ? `data-wv="${vid}"` : `data-i="warden:${vid}"`}>${w.active ? `<ellipse cx="${x}" cy="${y + 12}" rx="26" ry="9" fill="rgba(255,214,90,.45)" stroke="#ffd65a" stroke-width="2.5"/>` : ''}${artImg(wn, x, y + 16, 70)}${w.rank > 1 ? `<g transform="translate(${x + 18} ${y - 36})"><circle r="10" fill="#2a1a0a" stroke="#ffd65a" stroke-width="2"/><text y="4.5" text-anchor="middle" font-size="13" font-weight="900" fill="#ffe9a8" font-family="system-ui,sans-serif">${'★'.repeat(1) + w.rank}</text></g>` : ''}${mine ? `<circle cx="${x}" cy="${y - 16}" r="30" fill="transparent"/>` : ''}</g>`;
       continue;
     }
     out += `<g class="${cls}" transform="translate(${v.x * S} ${v.y * S - 8}) scale(1.6)" ${ui.myWardens && ui.myWardens.has(vid) ? `data-wv="${vid}" style="cursor:pointer"` : 'pointer-events="none"'}>${wardenShape(colorOf(w.owner), w.rank, w.active)}${ui.myWardens && ui.myWardens.has(vid) ? '<circle r="22" fill="transparent"/>' : ''}</g>`;
@@ -636,7 +681,7 @@ export function hexCenterOnScreen(hexId) {
   const g = document.querySelector(`#zoomer g[data-h="${hexId}"] polygon`);
   if (!g) return null;
   const r = g.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
 }
 
 // ---------- character portraits for the player cards ----------

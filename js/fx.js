@@ -90,7 +90,7 @@ export function fly(from, toEl, html, delay = 0, onArrive) {
     el.style.transform = `translate(${r.left + r.width / 2 - from.x}px, ${r.top + r.height / 2 - from.y}px) scale(.7)`;
     el.style.opacity = '0.2';
   }, 30 + delay);
-  setTimeout(() => { el.remove(); toEl.classList.remove('bump'); void toEl.offsetWidth; toEl.classList.add('bump'); onArrive && onArrive(); }, 680 + delay);
+  setTimeout(() => { el.remove(); toEl.classList.remove('bump'); void toEl.offsetWidth; toEl.classList.add('bump'); onArrive && onArrive(); }, 800 + delay);
 }
 export function floatText(toEl, text) {
   if (!toEl) return;

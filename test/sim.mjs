@@ -92,6 +92,7 @@ for (let g = 0; g < N; g++) {
     stats.raids = (stats.raids || 0) + (s.raid.count || 0); stats.raidsLost = (stats.raidsLost || 0) + (s.raid.lost || 0);
     stats.shields = (stats.shields || 0) + s.players.reduce((a, p) => a + p.shields, 0);
     stats.hallCharters = (stats.hallCharters || 0) + Object.values(s.hallCharter).filter(x => x !== null).length;
+    stats.walls = (stats.walls || 0) + Object.values(s.buildings).filter(b => b.wall).length; stats.hallLvls = (stats.hallLvls || 0) + s.players.reduce((a, q) => a + q.halls.market + q.halls.scholar + q.halls.guard, 0); stats.waresLeft = (stats.waresLeft || 0) + s.players.reduce((a, q) => a + q.wares.yarn + q.wares.parchment + q.wares.steel, 0);
     stats.wTurns = (stats.wTurns || 0) + s.turn;
   }
   turns.push(s.turn);

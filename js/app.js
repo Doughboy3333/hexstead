@@ -5,14 +5,14 @@ import {
   harborRatios, banditAllowed, sumRes, fmt,
   LIGHT_STAGES, stormable, clothVP,
   edgeCost, COST_BRIDGE, caravanTargets, COIN_PRICE, CARAVAN_MAX,
-  HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
+  HALLS, RAID_LEN, WARES, HALL_WARE, legalWalls, handLimit, WALL_MAX, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
-import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl } from './render.js';
+import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl, colorId as colorIdOf } from './render.js';
 import { sfx, FX, rollDice, fly, floatText, floatAt } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.1.0';
+const VERSION = '4.2.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -64,7 +64,44 @@ const EXPANSIONS = [
   { id: 'fleets', icon: '🧭', name: 'Explorer Fleets', pts: 2, voyages: true, desc: 'Rescue stranded crews, find treasure in the Mist, fit faster sails.' },
   { id: 'isles', icon: '🗼', name: 'Isle Landmarks', pts: 2, voyages: true, desc: 'Trade cloth with weavers, storm pirate forts, build a lighthouse.' },
 ];
+// "How it works" explainers for each expansion (lobby (i) buttons and How to Play).
+const XROW = (img, emoji, title, body) => `<div class="xh-row"><span class="xh-ic">${hasArt(img) ? AIMG(img, 'mimg') : emoji}</span><div><b>${title}</b><div>${body}</div></div></div>`;
+const XHELP = {
+  bandit: () => `<h3>The Bandit</h3>
+    ${XROW('bandit', '🥷', 'Who is the bandit?', 'A thief who camps on one land tile. While he sits there, that tile produces nothing, even when its number is rolled. He starts in the Dunes.')}
+    ${XROW('token_hot', '7️⃣', 'Rolling a 7', 'Nobody collects. Anyone holding more than 7 cards discards half. Then the roller moves the bandit to any other land tile and steals 1 random card from a player with a building touching it.')}
+    ${XROW('fortune_militia', '🛡️', 'Militia cards', 'Playing a Militia card moves the bandit the same way, without the discard. Play 3 or more to claim Largest Militia (+2 points).')}`,
+  wardens: () => `<h3>Wardens &amp; Raiders</h3>
+    <p class="xh-lead">A raider fleet sails toward the island. Guard it with wardens, grow your towns into three Halls, and protect your hand with palisades. Adds 2 to the points needed to win.</p>
+    ${XROW('raider_ship', '🏴‍☠️', 'The Raider Track', `Every roll that shows a 1 on either die moves the raiders one step closer. On step ${RAID_LEN} they land and attack with 1 strength for each town on the board. The track is shown in the status pill at the top.`)}
+    ${XROW('warden_red', '🪖', 'Wardens', `Station one ${costHtml(COST.warden)} on an empty corner touching your road. Wardens block other players' roads through that corner. Rally one ${costHtml(COST.rally)} so it defends, and promote it ${costHtml(COST.promote)} to raise its rank (rank 3 needs Guard Hall level 3). A rallied warden touching the bandit's tile can chase him away.`)}
+    ${XROW('btn_realm', '🛡️', 'When the Raiders Land', 'The defense is the total rank of all rallied wardens. If it matches the attack, the strongest single defender earns a Realm Shield (+1 point). If not, the town owners with the weakest defense lose half their cards and a Hall level. Then every warden rests and must be rallied again.')}
+    ${XROW('hall_market', '🏛️', 'Wares', 'Towns make a ware as well as a resource: pasture makes Yarn 🧶, forest makes Parchment 📜, and mountains make Steel ⚙️. Villages never make wares. Wares are only spent on Halls.')}
+    ${XROW('hall_scholar', '📜', 'Halls', 'Once you own a town, raise three Halls in the Realm panel. Level n costs n of its ware: Market Hall (Yarn), Scholar Hall (Parchment), Guard Hall (Steel). Levels 2 and 3 grant perks, and the first player to reach level 4 in a Hall wins its Charter (+2 points).')}
+    ${XROW('town_red', '🏰', 'Palisades', `Ring a town with a wooden palisade ${costHtml(COST.wall)} (up to ${WALL_MAX}). Each one raises your safe hand size on a 7 by 2, so you can hold more cards without discarding.`)}`,
+  caravans: () => `<h3>Rivers &amp; Caravans</h3>
+    <p class="xh-lead">A river crosses the island and a desert oasis sends out camel caravans. Earn coins and spend them at the bazaar. Adds 1 to the points needed to win.</p>
+    ${XROW('bridge', '🌉', 'River and Bridges', `A road built along the river is a bridge ${costHtml(COST_BRIDGE)} and earns you 1 coin. A village or town beside the river earns 1 coin too.`)}
+    ${XROW('res_coin', '🪙', 'Coins', `Spend ${COIN_PRICE} coins at the bazaar for any resource, up to twice per turn. The player with the most coins (at least 4) holds the Golden Purse (+1 point).`)}
+    ${XROW('camel_red', '🐪', 'Caravans', `Send a camel ${costHtml(COST.caravan)} to extend the line from the oasis. You earn 1 coin, and every other player with a building at its stop earns 1. Whoever sends the most camels (at least 3) is Caravan Master (+1 point).`)}`,
+  fleets: () => `<h3>Explorer Fleets</h3>
+    <p class="xh-lead">Voyages only. Explore the outer isles, rescue stranded crews and dig up treasure. Adds 2 to the points needed to win.</p>
+    ${XROW('castaway', '🆘', 'Stranded Crews', 'Crews wait on the coasts of outer isles. Reach one with a ship, road or village to rescue them for 1 point each.')}
+    ${XROW('treasure_chest', '💰', 'Sunken Treasure', 'Some Mist tiles hide treasure. Whoever reveals one picks 2 free resources.')}
+    ${XROW('tile_mist', '🌫️', 'Cartographer', 'The first player to lift 3 Mist tiles becomes the Cartographer (+2 points).')}
+    ${XROW('btn_sail', '⛵', 'Swift Sails', `Buy Swift Sails ${costHtml(COST.swift)} in the Deck panel to Set Sail twice per turn.`)}`,
+  isles: () => `<h3>Isle Landmarks</h3>
+    <p class="xh-lead">Voyages only. Trade with weavers, storm pirate forts and build a lighthouse. Adds 2 to the points needed to win.</p>
+    ${XROW('weaver_hamlet', '🏡', 'Weaver Hamlets', 'Two hamlets sit on outer isles with their own number. When it rolls, everyone with a building on or beside the hamlet, or a ship touching it, gets 1 cloth. Every 2 cloth is worth 1 point.')}
+    ${XROW('pirate_fort', '🏯', 'Pirate Forts', `With a ship touching a fort, storm it once per turn for ${costHtml(COST.storm)}. Roll 4 or more to land a hit. The second hit captures it as your own village, plus 2 resources of plunder.`)}
+    ${XROW('lighthouse_4', '🗼', 'The Lighthouse', 'Your own wonder, built in 4 stages from the Deck panel. You need a village or town on a harbor. Each stage has its own cost; once all 4 are done it is lit for +2 points, and the first lighthouse lit in the game earns +1 more.')}`,
+};
+// tiny stat icons for the top player bar
+const ICO_CARDS = '<svg class="sti" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="8" height="11" rx="1.5" fill="#d9cfb8" stroke="#3a2612" stroke-width="1" transform="rotate(-12 5.5 9)"/><rect x="6" y="2" width="8" height="11" rx="1.5" fill="#fff8e6" stroke="#3a2612" stroke-width="1" transform="rotate(8 10 7.5)"/></svg>';
+const ICO_ROAD = '<svg class="sti" viewBox="0 0 16 16"><path d="M5 15 L7 1 H9 L11 15 Z" fill="#6d5a44" stroke="#2a1d10" stroke-width=".8"/><path d="M8 2.5 V5 M8 7 V9.5 M8 11.5 V14" stroke="#ffe39a" stroke-width="1.1"/></svg>';
+const ICO_FORT = '<svg class="sti" viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="1.6" fill="#6b3f8a" stroke="#ffe6a8" stroke-width="1"/><path d="M8 4.5 l1 2.1 2.3.3 -1.7 1.6 .4 2.3 -2-1.1 -2 1.1 .4-2.3 -1.7-1.6 2.3-.3z" fill="#ffd54a"/></svg>';
 function suggestedVP(o) { return (o.mode === 'voyages' ? 12 : 10) + EXPANSIONS.reduce((s, x) => s + (o[x.id] && (!x.voyages || o.mode === 'voyages') ? x.pts : 0), 0); }
+const costDock = c => RES.filter(k => c[k]).map(k => `<span class="cq">${resIcon(k, 13)}${c[k] > 1 ? `<small>×${c[k]}</small>` : ''}</span>`).join('');
 const costHtml = c => RES.filter(k => c[k]).map(k => resIcon(k, 13).repeat(c[k])).join('');
 const hasRes = (have, cost) => have && RES.every(k => (have[k] || 0) >= (cost[k] || 0));
 const pname = pid => S.view ? esc(S.view.players[pid].name) : '';
@@ -344,7 +381,7 @@ const SCREENS = {
     $app.innerHTML = `<div class="screen home"><div class="logo">${LOGO}<h1>Join</h1></div>
       <div class="menu card">
         <label class="field">Your name<input class="text" id="nm" maxlength="16" value="${esc(LS.get('name', ''))}" placeholder="Name"></label>
-        <label class="field">Game code<input class="text" id="code" maxlength="4" value="${esc(pre)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center" autocapitalize="characters" autocomplete="off"></label>
+        <label class="field">Game Code<input class="text" id="code" maxlength="4" value="${esc(pre)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center" autocapitalize="characters" autocomplete="off"></label>
         <button class="btn" data-act="join">Join</button>
         <button class="btn alt small" data-act="home">Back</button>
         <div class="muted">Both phones need internet (Wi-Fi or cellular). The host phone runs the game.</div>
@@ -368,7 +405,7 @@ function renderLobby(isHost) {
   const mySeat = L.seats.findIndex(s => s.clientId === clientId);
   const seatHtml = L.seats.map((s, i) => `<div class="seat">
       <button class="sw" style="background:${colorHex(s.color)}" ${isHost || i === mySeat ? `data-act="cycleColor" data-i="${i}"` : ''} aria-label="color"></button>
-      <div class="nm">${esc(s.name)} ${s.type === 'bot' ? '🤖' : s.type === 'host' ? '👑' : '📱'} ${s.connected === false ? '<span class="dot-off">offline</span>' : ''}${i === mySeat ? ' <span class="muted">(you)</span>' : ''}</div>
+      <div class="nm">${esc(s.name)} ${s.type === 'bot' ? '🤖' : s.type === 'host' ? '👑' : '📱'} ${s.connected === false ? '<span class="dot-off">Offline</span>' : ''}${i === mySeat ? ' <span class="muted">(you)</span>' : ''}</div>
       ${s.type === 'bot' ? (isHost ? `<div class="seg">${['easy', 'medium', 'hard'].map(d => `<button class="${s.difficulty === d ? 'on' : ''}" data-act="botDiff" data-i="${i}" data-d="${d}">${DIFF[d]}</button>`).join('')}</div>` : `<span class="muted">${DIFF[s.difficulty]}</span>`) : ''}
       ${isHost && i > 0 ? `<button class="btn tiny alt" data-act="removeSeat" data-i="${i}">✕</button>` : ''}
     </div>`).join('');
@@ -380,23 +417,23 @@ function renderLobby(isHost) {
       <optgroup label="Set maps">${presets.map(p => `<option value="preset:${p.id}" ${curPreset === p ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>
     </select>` : `<b>${esc(curMap)}</b>`;
   const left = S.role === 'host' || S.role === 'client'
-    ? `<div class="card"><h3>Game code</h3><div class="code">${esc(L.code)}</div>
+    ? `<div class="card"><h3>Game Code</h3><div class="code">${esc(L.code)}</div>
         <div class="muted" style="text-align:center">${isHost ? (S.netStatus === 'online' ? '🟢 Open for players' : '🟡 Opening…') : '🟢 Connected'}</div>
         <p class="muted">On the other phone: open Hexstead → <b>Join a Game</b> → enter this code.</p>
-        ${isHost ? `<button class="btn alt small" data-act="share">Share invite link</button>` : ''}
+        ${isHost ? `<button class="btn alt small" data-act="share">Share Invite Link</button>` : ''}
       </div>`
     : '';
   const keepScroll = document.querySelector('.lobby .lcol')?.scrollTop || 0;
   setTimeout(() => { const lc = document.querySelector('.lobby .lcol'); if (lc && keepScroll) lc.scrollTop = keepScroll; }, 0);
   $app.innerHTML = `<div class="screen"><div class="lobby">
     <div class="lcol">${left}
-      <div class="card"><h3>Game setup</h3>
+      <div class="card"><h3>Game Setup</h3>
         <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Voyages', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${hasArt('mode_' + k) ? AIMG('mode_' + k, 'mimg') : ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
         <div class="row" style="margin:8px 0 4px"><span class="grow"><b>Map</b> <span class="muted">${n} players</span></span>${mapSel}</div>
         <div class="xhead"><b>Expansions</b> <span class="muted">Optional. Turn on any mix; they all work together.</span></div>
-        <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${hasArt('x_' + x.id) ? AIMG('x_' + x.id, 'mimg') : x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="pts">+${x.pts} pts</span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
-        <div class="row goalrow"><span class="grow"><b>Points to win</b> <span class="muted">suggested ${suggestedVP(L.opts)}</span></span>${isHost ? `<button class="btn tiny alt" data-act="vp" data-v="${Math.max(6, L.opts.vpToWin - 1)}">−</button><b class="goalv">${L.opts.vpToWin}</b><button class="btn tiny alt" data-act="vp" data-v="${Math.min(25, L.opts.vpToWin + 1)}">+</button>` : `<b class="goalv">${L.opts.vpToWin}</b>`}</div>
-        <div class="xhead"><b>House rules</b></div>
+        <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${hasArt('x_' + x.id) ? AIMG('x_' + x.id, 'mimg') : x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="xmt"><button class="xinfo" data-act="xinfo" data-x="${x.id}" aria-label="How it works">i</button><span class="pts">+${x.pts} pts</span></span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
+        <div class="row goalrow"><span class="grow"><b>Points to Win</b> <span class="muted">suggested ${suggestedVP(L.opts)}</span></span>${isHost ? `<button class="btn tiny alt" data-act="vp" data-v="${Math.max(6, L.opts.vpToWin - 1)}">−</button><b class="goalv">${L.opts.vpToWin}</b><button class="btn tiny alt" data-act="vp" data-v="${Math.min(25, L.opts.vpToWin + 1)}">+</button>` : `<b class="goalv">${L.opts.vpToWin}</b>`}</div>
+        <div class="xhead"><b>House Rules</b></div>
         <label class="toggle"><input type="checkbox" id="friendly" ${L.opts.friendlyBandit ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Friendly bandit <span class="muted">(can't target players with 2 or fewer points)</span></label>
         ${n >= 5 ? `<label class="toggle"><input type="checkbox" id="extra" ${L.opts.extraBuild ? 'checked' : ''} ${isHost ? '' : 'disabled'}> Extra build phase <span class="muted">(others may build after each turn)</span></label>` : ''}
       </div>
@@ -404,12 +441,12 @@ function renderLobby(isHost) {
     <div class="card" style="display:flex;flex-direction:column;min-height:0">
       <h3>Players (${n}/6)</h3>
       <div style="flex:1;overflow:auto">${seatHtml}</div>
-      ${!isHost && mySeat >= 0 ? `<div class="row" style="margin:6px 0"><span class="muted">Your color</span><div class="colors">${COLORS.map(c => `<button class="${L.seats[mySeat].color === c.id ? 'on' : ''} ${used.has(c.id) && L.seats[mySeat].color !== c.id ? 'taken' : ''}" style="background:${c.hex}" data-act="myColor" data-c="${c.id}"></button>`).join('')}</div></div>` : ''}
+      ${!isHost && mySeat >= 0 ? `<div class="row" style="margin:6px 0"><span class="muted">Your Color</span><div class="colors">${COLORS.map(c => `<button class="${L.seats[mySeat].color === c.id ? 'on' : ''} ${used.has(c.id) && L.seats[mySeat].color !== c.id ? 'taken' : ''}" style="background:${c.hex}" data-act="myColor" data-c="${c.id}"></button>`).join('')}</div></div>` : ''}
       <div class="row" style="margin-top:6px">
         ${isHost && n < 6 ? `<button class="btn alt small" data-act="addBot">+ Computer</button>` : ''}
         <span class="grow"></span>
         <button class="btn alt small" data-act="leave">Leave</button>
-        ${isHost ? `<button class="btn green" data-act="start" ${n < 2 ? 'disabled' : ''}>Start game</button>` : '<span class="muted">Waiting for host to start…</span>'}
+        ${isHost ? `<button class="btn green" data-act="start" ${n < 2 ? 'disabled' : ''}>Start Game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
       </div>
     </div></div></div>`;
   const ms = document.getElementById('mapSel');
@@ -448,6 +485,7 @@ function computeTargets(v) {
     if (ui.mode === 'village') t.vertexTargets = legalVillages(v, me, false);
     if (ui.mode === 'town') t.vertexTargets = legalTowns(v, me);
     if (ui.mode === 'warden') t.vertexTargets = legalWardenSpots(v, me);
+    if (ui.mode === 'wall') t.vertexTargets = legalWalls(v, me);
     if (ui.mode === 'caravan') t.camelTargets = caravanTargets(v);
     if (v.options.isles && !ui.mode && v.phase === 'main' && v.current === me && !v.stormed) t.stormable = stormable(v, me);
     if (v.options.wardens && (!ui.mode || ui.mode === 'warden')) t.myWardens = new Set(myWardens(v, me).map(w => w.v));
@@ -464,14 +502,14 @@ function statusText(v) {
   const pend = S.ui.pending;
   if (pend) return [pend.label, 'Tap Confirm, or pick a different spot.'];
   switch (v.phase) {
-    case 'setup': return mine ? (v.setup.step === 'village' ? ['Place a village', v.options.voyages ? 'Starting villages go on the home island.' : 'Your second village pays out its neighbors.'] : ['Place a road', 'Next to your new village.']) : [`${esc(cur.name)} is settling…`, 'Setup'];
-    case 'roll': return mine ? ['Your turn: roll!', v.players[me].dev.some(d => d.type === 'militia' && d.turn < v.turn) && !v.devPlayed ? 'You may play a Militia first.' : ''] : [`${esc(cur.name)} is rolling…`, ''];
-    case 'discard': return v.discard && me in v.discard ? [`Discard ${v.discard[me]} cards`, ''] : ['Waiting on discards…', Object.keys(v.discard || {}).map(pname).join(', ')];
-    case 'gold': return v.goldPick && me in v.goldPick ? ['Gold! Pick resources', ''] : ['Miners are choosing…', ''];
-    case 'bandit': return mine ? [v.options.voyages ? 'Move the bandit or raider' : 'Move the bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
-    case 'roadwork': return mine ? [`Place ${v.roadBuilding} free ${v.options.voyages ? 'road/ship' : 'road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
-    case 'main': return mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set sail', 'Tap a ship at the loose end of a line.'] : ['Set sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap where to build`, 'Tap the button again to cancel.'] : ['Build, trade, or end turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
-    case 'extra': return v.extra.queue[0] === me ? ['Extra build phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build'];
+    case 'setup': return mine ? (v.setup.step === 'village' ? ['Place a Village', v.options.voyages ? 'Starting villages go on the home island.' : 'Your second village pays out its neighbors.'] : ['Place a Road', 'Next to your new village.']) : [`${esc(cur.name)} is settling…`, 'Setup'];
+    case 'roll': return mine ? ['Your Turn: Roll!', v.players[me].dev.some(d => d.type === 'militia' && d.turn < v.turn) && !v.devPlayed ? 'You may play a Militia first.' : ''] : [`${esc(cur.name)} is rolling…`, ''];
+    case 'discard': return v.discard && me in v.discard ? [`Discard ${v.discard[me]} Cards`, ''] : ['Waiting on Discards…', Object.keys(v.discard || {}).map(pname).join(', ')];
+    case 'gold': return v.goldPick && me in v.goldPick ? ['Gold! Pick Resources', ''] : ['Miners Are Choosing…', ''];
+    case 'bandit': return mine ? [v.options.voyages ? 'Move the Bandit or Raider' : 'Move the Bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
+    case 'roadwork': return mine ? [`Place ${v.roadBuilding} Free ${v.options.voyages ? 'Road/Ship' : 'Road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
+    case 'main': return mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
+    case 'extra': return v.extra.queue[0] === me ? ['Extra Build Phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build phase'];
     case 'over': return [`${esc(v.players[v.winner].name)} wins!`, ''];
   }
   return ['', ''];
@@ -480,6 +518,25 @@ const PIPS_DIE = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5
 const dieHtml = (n, red) => `<div class="die ${red ? 'r' : ''}">${Array.from({ length: 9 }, (_, i) => PIPS_DIE[n].includes(i + 1) ? '<i></i>' : '<span></span>').join('')}</div>`;
 
 // Turn new log entries into sounds and animations.
+// a bright ring on a tile that just produced
+function tileGlow(pt) {
+  const el = document.createElement('div'); el.className = 'tileglow';
+  el.style.left = pt.x + 'px'; el.style.top = pt.y + 'px';
+  const w = Math.max(36, Math.min(220, (pt.w || 60) * 0.95));
+  el.style.width = el.style.height = w + 'px';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1500);
+}
+// "+2 Timber +1 Wool" under each player who collected
+function harvestBadges(v, got) {
+  for (const [pid, m] of Object.entries(got)) {
+    const chip = document.querySelector(`.pchip[data-p="${pid}"]`); if (!chip) continue;
+    const r = chip.getBoundingClientRect(), el = document.createElement('div');
+    el.className = 'harvest'; el.style.setProperty('--bc', v.players[pid].color);
+    el.innerHTML = Object.entries(m).map(([k, n]) => `<span>+${n}${k === 'gold' ? '💰' : resIcon(k, 18)}</span>`).join('');
+    el.style.left = (r.left + r.width / 2) + 'px'; el.style.top = (r.bottom + 4) + 'px';
+    document.body.appendChild(el); setTimeout(() => el.remove(), 2600);
+  }
+}
 function playEvents(v, entries) {
   const me = S.me;
   const fresh = { v: new Set(), e: new Set(), h: new Set() };
@@ -493,26 +550,27 @@ function playEvents(v, entries) {
         S.ui.rolling = false;
         const st = document.getElementById('statusdice'); if (st) st.innerHTML = dieHtml(e.dice[0], false) + dieHtml(e.dice[1], true);
         if (e.dice[0] + e.dice[1] === 7) sfx('seven');
-        // resources fly from tiles
-        let k = 0, mine = false;
-        const sum = e.dice[0] + e.dice[1];
+        // resources fly from tiles: glow each producing tile, fly icons to each player, then a summary badge under each player
+        let k = 0;
+        const got = {};
         for (const hid of e.hexes || []) {
           const hx = v.board.hexes[hid];
           if (!hx || !hx.token) continue;
           const r = TERRAIN[hx.terrain] && TERRAIN[hx.terrain].res;
+          const from = hexCenterOnScreen(hid);
+          if (from && hid !== v.bandit) tileGlow(from);
           for (const vid of hx.vertices) {
             const b = v.buildings[vid];
-            if (!b) continue;
-            const from = hexCenterOnScreen(hid);
+            if (!b || hid === v.bandit) continue;
             const n = b.type === 'town' ? 2 : 1;
-            const icon = r ? resIcon(r, 30) : '💰';
+            const key = r || 'gold';
+            (got[b.owner] = got[b.owner] || {})[key] = (got[b.owner][key] || 0) + n;
+            const icon = r ? resIcon(r, 34) : '💰';
             if (from) setTimeout(() => floatAt(from.x + (Math.random() - 0.5) * 30, from.y - 30 - (k % 3) * 14, `+${n} ${r ? resIcon(r, 16) : '💰'}`, v.players[b.owner].color), k * 60);
-            if (b.owner === me && r) { mine = true; for (let i = 0; i < n; i++) fly(from, document.querySelector(`.rc[data-r="${r}"]`) || chipOf(me), `<span>${icon}</span>`, (k++) * 90); }
-            else fly(from, chipOf(b.owner), `<span>${icon}</span>`, (k++) * 90);
+            for (let i = 0; i < n; i++) fly(from, b.owner === me && r ? (document.querySelector(`.rc[data-r="${r}"]`) || chipOf(me)) : chipOf(b.owner), `<span>${icon}</span>`, (k++) * 110);
           }
         }
-        if (k) setTimeout(() => sfx('res'), 500);
-        void sum; void mine;
+        if (k) { setTimeout(() => sfx('res'), 600); setTimeout(() => harvestBadges(v, got), 700 + Math.min(k, 8) * 110); }
       });
       sfx('dice');
     } else if (e.kind === 'build') {
@@ -544,11 +602,21 @@ function playEvents(v, entries) {
     else if (e.kind === 'discover') { fresh.h.add(e.hex); sfx('reveal'); toast(e.t); }
     else if (e.kind === 'gold') { if (e.pid !== me) floatText(chipOf(e.pid), '+💰'); else sfx('res'); }
     else if (e.kind === 'win') sfx('win');
-    else if (e.kind === 'turn' && e.pid === me) { sfx('turn'); buzz(80); }
+    else if (e.kind === 'turn' && e.pid === me) { sfx('turn'); buzz(80); turnBanner('Your Turn', 'Roll the dice to begin.'); }
   }
   return fresh;
 }
 
+// a big "Your Turn" banner that disappears as soon as the player touches the screen
+function turnBanner(title, sub) {
+  document.querySelectorAll('.turnban').forEach(e => e.remove());
+  const el = document.createElement('div'); el.className = 'turnban';
+  el.innerHTML = `<div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  document.body.appendChild(el);
+  const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); document.removeEventListener('pointerdown', kill, true); };
+  setTimeout(() => document.addEventListener('pointerdown', kill, true), 50);
+  setTimeout(kill, 4500);
+}
 function renderGame() {
   if (S.ui.gesturing) { S.ui.renderPending = true; return; }
   const v = S.view;
@@ -565,7 +633,7 @@ function renderGame() {
   // prompt chime for discards/setup
   const actors = v.phase === 'discard' ? Object.keys(v.discard || {}).map(Number) : v.phase === 'gold' ? Object.keys(v.goldPick || {}).map(Number) : [myTurnActor(v)];
   const key = actors.includes(me) && v.phase !== 'over' ? `${v.turn}-${v.phase}-${v.setup && v.setup.idx}` : '';
-  if (key && key !== ui.promptKey && !firstLoad && ['discard', 'gold', 'extra'].includes(v.phase) || (key && key !== ui.promptKey && v.phase === 'setup' && v.setup.step === 'village' && !firstLoad)) { sfx('turn'); buzz(80); }
+  if (key && key !== ui.promptKey && !firstLoad && ['discard', 'gold', 'extra'].includes(v.phase) || (key && key !== ui.promptKey && v.phase === 'setup' && v.setup.step === 'village' && !firstLoad)) { sfx('turn'); buzz(80); if (v.phase === 'setup') turnBanner('Your Turn', 'Place a village and a road.'); }
   ui.promptKey = key;
 
   const [st, sub] = statusText(v);
@@ -588,13 +656,13 @@ function renderGame() {
     const pts = q.id === me ? q.vpTotal : q.vp;
     return `<button class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
       <span class="av">${av}</span>
-      <span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}<small>${q.resCount} card${q.resCount === 1 ? '' : 's'}${q.devCount ? ` · ${q.devCount} fortune` : ''}</small></span>
+      <span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}<span class="pst"><i title="Resource cards">${ICO_CARDS}${q.resCount}</i><i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Fortune cards">${ICO_FORT}${q.devCount || 0}</i></span></span>
       <span class="vp">${pts} <small>pts</small></span>
     </button>`;
   }).join('');
-  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costHtml(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
+  const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costDock(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
-    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b>Card</b><span class="cst">${costHtml(costOf(v, me, 'card'))}</span></span></button>`,
+    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b class="two">Fortune Card</b><span class="cst">${costDock(costOf(v, me, 'card'))}</span></span></button>`,
     v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon(hasArt('btn_realm') ? 'realm' : 'warden', p.color, 30)}</span><span class="bl"><b>Realm</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
   let main;
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
@@ -628,14 +696,17 @@ function renderGame() {
   const raidTxtUnused = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
   document.getElementById('topstrip').innerHTML = `<span class="goal">GOAL: ${v.options.vpToWin} PTS</span><span class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</span>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
-    + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '');
+    + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '')
+    + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
   document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
-    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b><span class="cst">offer / request</span></span></button>
-    <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Cards${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
+    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b></span></button>
+    <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Deck${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
     <div class="mainbtn">${main}</div>`;
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
-  const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? -3 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
-  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines" data-act="openLog">${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
+  const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? 0 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
+  const oldLines = document.querySelector('#logdock .lines.scroll'), atBottom = !oldLines || oldLines.scrollHeight - oldLines.scrollTop - oldLines.clientHeight < 24, keep = oldLines ? oldLines.scrollTop : 0;
+  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines ${logOpen ? 'scroll' : ''}" ${logOpen ? '' : 'data-act="logToggle"'}>${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
+  const nl = document.querySelector('#logdock .lines.scroll'); if (nl) nl.scrollTop = atBottom ? nl.scrollHeight : keep;
   const fresh = firstLoad ? null : playEvents(v, newEntries);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
@@ -681,7 +752,7 @@ function boardFit() {
   const L = hand ? hand.right - R0.left + 2 : 4;
   const R = side ? R0.right - side.left + 2 : 0;
   const lg = box('logdock');
-  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: lg && lg.height ? Math.max(4, R0.bottom - lg.top + 2) : 4 };
+  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: lg && lg.height ? Math.max(4, document.querySelector('#logdock .logbox2.open') ? R0.bottom - lg.bottom + 34 : R0.bottom - lg.top + 2) : 4 };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
 // During a gesture the drawn board is only moved with a GPU transform (no redraw); the viewBox is committed when the gesture ends.
@@ -778,9 +849,9 @@ function setupBoardGestures(el) {
     if (pts.size === 0) {
       if (!moved && start) {
         const now = Date.now();
-        const target = document.elementFromPoint(e.clientX, e.clientY);
-        const hit = target && target.closest('[data-fort],[data-wv],[data-v],[data-e],[data-h]');
-        if (hit) boardTap(hit);
+        const hit = tapTarget(e.clientX, e.clientY);
+        if (hit && hit.act) boardTap(hit.act);
+        else if (hit && hit.info) showInfo(hit.info, e.clientX, e.clientY);
         else if (now - lastTap < 300) { S.ui.zoom = { k: 1, x: 0, y: 0 }; applyZoom(); }
         lastTap = now;
       }
@@ -799,6 +870,78 @@ function setupBoardGestures(el) {
   }, { passive: false });
 }
 function setPending(p) { S.ui.pending = { ...p, seq: S.view.seq }; sfx('tap'); renderGame(); }
+// What did a tap land on? Placement targets win; otherwise the topmost piece or tile gets an info popup.
+function tapTarget(x, y) {
+  const v = S.view, stack = document.elementsFromPoint(x, y).filter(el => el.closest('#zoomer'));
+  const banditMove = v && v.phase === 'bandit' && v.current === S.me;
+  for (const el of stack) {
+    const a = el.closest('[data-fort],[data-wv],[data-v],[data-e]');
+    if (a) return { act: a };
+    if (banditMove) { const h = el.closest('[data-h]'); if (h) return { act: h }; }
+  }
+  if (S.ui.mode || S.ui.pending) return null;
+  for (const el of stack) { const i = el.closest('[data-i]'); if (i) return { info: i.dataset.i }; }
+  for (const el of stack) { const h = el.closest('[data-h]'); if (h) return { info: 'hex:' + h.dataset.h }; }
+  return null;
+}
+const ART_OR = (n, emoji) => hasArt(n) ? `<img src="${artUrl(n)}" alt="">` : `<span class="ie">${emoji}</span>`;
+function infoFor(key) {
+  const v = S.view; if (!v) return null;
+  const [kind, raw] = key.split(':'), id = +raw, B = v.board;
+  const who = pid => `<b style="color:${v.players[pid].color === '#f1ede2' ? '#8a7a5a' : v.players[pid].color}">${pname(pid)}</b>`;
+  const odds = n => [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1][n] || 0;
+  if (kind === 'village' || kind === 'town') {
+    const b = v.buildings[id]; if (!b) return null;
+    const c = colorIdOf(v.players[b.owner].color);
+    const res = B.vertices[id].hexes.map(h => B.hexes[h]).filter(h => h.token).map(h => `${TERRAIN[h.terrain] ? TERRAIN[h.terrain].name : 'Gold'} ${h.token}`).join(', ');
+    return { img: ART_OR(`${kind}_${c}`, kind === 'town' ? '🏰' : '🏠'), title: `${kind === 'town' ? 'Town' : 'Village'}`, body: `Owned by ${who(b.owner)}. Worth ${kind === 'town' ? 2 : 1} point${kind === 'town' ? 's' : ''}.
+      When a touching tile's number is rolled, it collects ${kind === 'town' ? 2 : 1} of that resource.${res ? ` Touches: ${res}.` : ''}
+      ${kind === 'village' ? ` Upgrade it to a town for ${costHtml(COST.town)}.` : ''}${v.options.wardens && kind === 'town' ? ' Towns draw raiders (each town adds 1 to their strength) and make wares on pasture, forest and mountains.' : ''}${b.wall ? ' <b>Palisade:</b> raises its owner\'s hand limit on a 7 by 2.' : ''}` };
+  }
+  if (kind === 'road' || kind === 'ship') {
+    const owner = kind === 'road' ? v.roads[id] : v.ships[id]; if (owner === undefined) return null;
+    const c = colorIdOf(v.players[owner].color);
+    return { img: ART_OR(`${kind}_${c}`, kind === 'road' ? '🛤️' : '⛵'), title: kind === 'road' ? 'Road' : 'Ship', body: `Owned by ${who(owner)}. ${kind === 'road' ? 'Roads link your buildings; new villages must sit on one.' : 'Ships carry your network across the sea to other islands. An unused ship at the end of a line can Set Sail to a new spot.'}
+      The longest unbroken line of 5+ roads${v.options.voyages ? ' and ships' : ''} earns <b>Longest Highway</b> (+2 points). ${who(owner)}'s longest line: <b>${v.players[owner].longest || 0}</b>.` };
+  }
+  if (kind === 'bandit') return { img: ART_OR('bandit', '🥷'), title: 'The Bandit', body: `A thief who sits on one land tile. That tile produces nothing while he's there.
+    Rolling a 7 or playing a Militia card moves him, and the mover steals 1 random card from a player with a building beside his new tile.${v.options.wardens ? ' A rallied warden touching his tile can chase him off.' : ''}` };
+  if (kind === 'raider') return { img: ART_OR('sea_raider', '🏴‍☠️'), title: 'The Sea Raider', body: 'The bandit of the sea. When a 7 is rolled you may move him to a sea tile instead of the bandit. No one can build or move ships beside him, and the mover steals 1 card from a ship owner next to him.' };
+  if (kind === 'warden') {
+    const w = v.wardens[id]; if (!w) return null;
+    return { img: ART_OR(`warden${w.active ? '_active' : ''}_${colorIdOf(v.players[w.owner].color)}`, '🪖'), title: `Warden · Rank ${w.rank}`, body: `Owned by ${who(w.owner)}. ${w.active ? 'Rallied: adds ' + w.rank + ' to the defense when the raiders land.' : 'Resting: rally it (1 grain) so it counts against raiders.'}
+      Wardens block other players' roads through this corner, and a rallied warden can chase the bandit off a tile it touches. All wardens rest after each raid.` };
+  }
+  if (kind === 'hamlet') { const hm = (v.hamlets || []).find(q => q.v === id); return { img: ART_OR('weaver_hamlet', '🏡'), title: 'Weaver Hamlet', body: `When <b>${hm ? hm.token : '?'}</b> is rolled, everyone with a building on or beside this hamlet, or a ship touching it, gets 1 cloth. Every 2 cloth is worth 1 point.` }; }
+  if (kind === 'fort') { const f = (v.forts || []).find(q => q.v === id); return { img: ART_OR('pirate_fort', '🏯'), title: 'Pirate Fort', body: `Hits: <b>${f ? f.hits : 0}/2</b>. With a ship touching it, storm it once a turn for ${costHtml(COST.storm)}: roll 4 or more to land a hit. The second hit captures it as your own village, plus 2 resources of plunder.` }; }
+  if (kind === 'castaway') return { img: ART_OR('castaway', '🆘'), title: 'Stranded Crew', body: 'Reach this corner with a ship, road or village to rescue the crew. Each rescue is worth 1 point.' };
+  if (kind === 'oasis') return { img: ART_OR('oasis', '🌴'), title: 'The Oasis', body: `Caravans start here. Send a camel along the next edge of the line for ${costHtml(COST.caravan)}. Every building beside a new camel earns its owner 1 coin. Whoever sends the most camels (3+) is <b>Caravan Master</b> (+1 point).` };
+  if (kind === 'camel') { const by = (v.camelBy || [])[id]; return { img: ART_OR(`camel_${by != null ? colorIdOf(v.players[by].color) : 'red'}`, '🐪'), title: 'Caravan Camel', body: `${by != null ? `Sent by ${who(by)}. ` : ''}Each camel pays 1 coin to the owners of buildings beside it. Coins buy any resource at the bazaar (2 coins each).` }; }
+  if (kind === 'harbor') { const hb = B.harbors[id]; if (!hb) return null; return { img: hb.type === 'any' ? ART_OR('harbor_badge', '⚓') : resIcon(hb.type, 40), title: hb.type === 'any' ? '3:1 Harbor' : `${RES_INFO[hb.type].name} Harbor`, body: hb.type === 'any' ? 'Own a building on one of its two corners and you can trade any 3 matching resources for 1 of your choice.' : `Own a building on one of its two corners and you can trade 2 ${RES_INFO[hb.type].name.toLowerCase()} for 1 of anything.` }; }
+  if (kind === 'hex') {
+    const h = B.hexes[id]; if (!h) return null;
+    if (h.terrain === 'sea') return { img: ART_OR('ocean_tile', '🌊'), title: 'Sea', body: v.options.voyages ? 'Ships sail along the edges of sea tiles.' : 'Open water around the island.' };
+    if (h.terrain === 'fog') return { img: ART_OR('tile_mist', '🌫️'), title: 'Mist', body: 'Unexplored. Build a road or ship next to it to reveal what lies beneath.' };
+    const t = TERRAIN[h.terrain], resName = h.terrain === 'gold' ? 'any resource you choose' : t && t.res ? RES_INFO[t.res].name : null;
+    return { img: ART_OR('tile_' + h.terrain, '⬢'), title: h.terrain === 'gold' ? 'Gold Field' : t ? t.name : 'Tile',
+      body: resName ? `Produces <b>${resName}</b> when <b>${h.token}</b> is rolled (${odds(h.token)} in 36 rolls). Each touching village collects 1, each town 2.${h.id === v.bandit ? ' <b>The bandit is here, so it produces nothing.</b>' : ''}` : `Produces nothing.${h.id === v.bandit ? ' The bandit is here.' : ''}` };
+  }
+  return null;
+}
+function showInfo(key, x, y) {
+  const inf = infoFor(key); if (!inf) return;
+  hideInfo();
+  const d = document.createElement('div');
+  d.className = 'infopop';
+  d.innerHTML = `<div class="ipimg">${inf.img}</div><div class="iptx"><b>${inf.title}</b><div>${inf.body}</div></div>`;
+  document.body.appendChild(d);
+  const r = d.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  d.style.left = Math.max(6, Math.min(W - r.width - 6, x - r.width / 2)) + 'px';
+  d.style.top = (y - r.height - 18 > 50 ? y - r.height - 18 : Math.min(H - r.height - 6, y + 18)) + 'px';
+  sfx('tap');
+  setTimeout(() => document.addEventListener('pointerdown', hideInfo, { once: true, capture: true }), 0);
+}
+function hideInfo() { document.querySelectorAll('.infopop').forEach(e => e.remove()); }
 function boardTap(el) {
   const v = S.view, me = S.me;
   if (!v) return;
@@ -811,10 +954,11 @@ function boardTap(el) {
   if (el.dataset.wv !== undefined) { S.ui.modal = 'realm'; S.ui.md = { sel: +el.dataset.wv }; sfx('tap'); return renderModal(); }
   if (el.dataset.v !== undefined) {
     const vid = +el.dataset.v;
-    if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town' || pend.kind === 'warden')) return ACT.confirmPending();
+    if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town' || pend.kind === 'warden' || pend.kind === 'wall')) return ACT.confirmPending();
     if (S.ui.mode === 'warden') return setPending({ kind: 'warden', id: vid, action: { type: 'build', what: 'warden', at: vid }, label: 'Station a warden here?' });
     if (v.phase === 'setup') return setPending({ kind: 'village', id: vid, action: { type: 'placeVillage', vertex: vid }, label: 'Place your village here?' });
     if (S.ui.mode === 'village') return setPending({ kind: 'village', id: vid, action: { type: 'build', what: 'village', at: vid }, label: 'Build a village here?' });
+    if (S.ui.mode === 'wall') return setPending({ kind: 'wall', id: vid, action: { type: 'build', what: 'wall', at: vid }, label: 'Build a palisade around this town?' });
     if (S.ui.mode === 'town') return setPending({ kind: 'town', id: vid, action: { type: 'build', what: 'town', at: vid }, label: 'Upgrade to a town?' });
   } else if (el.dataset.e !== undefined) {
     const eid = +el.dataset.e, kind = el.dataset.k || 'road';
@@ -851,7 +995,7 @@ function forcedModal(v) {
 function renderModal() {
   const v = S.view;
   const forced = forcedModal(v);
-  let m = forced && !['steal', 'menu', 'rules', 'log'].includes(S.ui.modal) ? forced : S.ui.modal;
+  let m = forced && !['steal', 'menu', 'rules', 'log', 'xinfo'].includes(S.ui.modal) ? forced : S.ui.modal;
   if (m === 'viewOffer') m = v && v.offer ? (v.offer.from === S.me ? 'myOffer' : 'viewOffer') : null;
   if (!m) { $modal.className = 'hidden'; $modal.innerHTML = ''; return; }
   $modal.className = '';
@@ -868,10 +1012,10 @@ const MODALS = {
   over(v) {
     const ranked = v.players.slice().sort((a, b) => (b.vpTotal ?? b.vp) - (a.vpTotal ?? a.vp));
     const hist = Object.entries(v.rollHist || {}).sort((a, b) => a[0] - b[0]).map(([k, c]) => `${k}:${c}`).join(' · ');
-    return `<h2>🏆 ${esc(v.players[v.winner].name)} wins!</h2>
+    return `<h2>🏆 ${esc(v.players[v.winner].name)} Wins!</h2>
       ${ranked.map((q, i) => `<div class="seat"><span class="sw" style="background:${q.color}"></span><div class="nm">${i + 1}. ${esc(q.name)}</div><b>${q.vpTotal ?? q.vp} pts</b><span class="muted">${(q.dev || []).filter(d => d.type === 'landmark').length ? '🏛️×' + q.dev.filter(d => d.type === 'landmark').length : ''}</span></div>`).join('')}
       <p class="muted">Rolls: ${hist}</p>
-      <div class="row">${S.role !== 'client' ? `<button class="btn green" data-act="rematch">Play again</button>` : ''}<button class="btn alt" data-act="leave">Main menu</button><button class="btn alt small" data-act="closeModal">View board</button></div>`;
+      <div class="row">${S.role !== 'client' ? `<button class="btn green" data-act="rematch">Play Again</button>` : ''}<button class="btn alt" data-act="leave">Main Menu</button><button class="btn alt small" data-act="closeModal">View Board</button></div>`;
   },
   discard(v) {
     const need = v.discard[S.me], p = v.players[S.me];
@@ -882,7 +1026,7 @@ const MODALS = {
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${need} selected</span><button class="btn" data-act="discardGo" ${tot === need ? '' : 'disabled'}>Discard</button></div>`;
   },
   steal(v) {
-    return `<h3>Steal from whom?</h3><div class="row">${S.ui.md.targets.map(t => `<button class="btn" style="background:${v.players[t].color};color:${v.players[t].color === '#f1ede2' ? '#222' : '#fff'}" data-act="stealGo" data-t="${t}">${esc(v.players[t].name)} (${v.players[t].resCount} 🂠)</button>`).join('')}</div>
+    return `<h3>Steal from Whom?</h3><div class="row">${S.ui.md.targets.map(t => `<button class="btn" style="background:${v.players[t].color};color:${v.players[t].color === '#f1ede2' ? '#222' : '#fff'}" data-act="stealGo" data-t="${t}">${esc(v.players[t].name)} (${v.players[t].resCount} 🂠)</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><button class="btn alt small" data-act="closeModal">Back</button></div>`;
   },
   incoming(v) {
@@ -898,14 +1042,14 @@ const MODALS = {
         <div class="row" style="margin-top:10px"><button class="btn green" data-act="counterGo" ${sumRes(c.give) && sumRes(c.get) && hasRes(p.res, c.get) ? '' : 'disabled'}>Send</button><button class="btn alt small" data-act="counterBack">Back</button><span class="grow"></span><button class="btn small" data-act="respond" data-a="0">Decline</button></div>`;
     }
     const canPay = !openGet && hasRes(p.res, o.get);
-    return `<h3>${who} wants to trade</h3>
+    return `<h3>${who} Wants to Trade</h3>
       <div class="offerline">You get: ${openGive ? '<i>you name it</i>' : resList(o.give)}</div>
       <div class="offerline">You give: ${openGet ? '<i>you name it</i>' : resList(o.get)}</div>
-      <div class="row">${openGive || openGet ? `<button class="btn green" data-act="counterOpen">Make an offer</button>` : `<button class="btn green" data-act="respond" data-a="1" ${canPay ? '' : 'disabled'}>Accept</button><button class="btn alt" data-act="counterOpen">Counter</button>`}<button class="btn" data-act="respond" data-a="0">Decline</button>${!openGet && !canPay ? '<span class="muted">You don\'t have the cards.</span>' : ''}</div>`;
+      <div class="row">${openGive || openGet ? `<button class="btn green" data-act="counterOpen">Make an Offer</button>` : `<button class="btn green" data-act="respond" data-a="1" ${canPay ? '' : 'disabled'}>Accept</button><button class="btn alt" data-act="counterOpen">Counter</button>`}<button class="btn" data-act="respond" data-a="0">Decline</button>${!openGet && !canPay ? '<span class="muted">You don\'t have the cards.</span>' : ''}</div>`;
   },
   viewOffer(v) {
     const o = v.offer;
-    return `<h3>${esc(v.players[o.from].name)}'s offer</h3><div class="offerline">Gives: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'}</div><div class="offerline">Wants: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
+    return `<h3>${esc(v.players[o.from].name)}'s Offer</h3><div class="offerline">Gives: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'}</div><div class="offerline">Wants: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
       ${Object.entries(o.responses).map(([pid, r]) => `<div>${pname(+pid)}: ${r.a === 'yes' ? '✅ ' + (r.counter ? 'counter-offer' : 'accepted') : '❌ declined'}</div>`).join('')}
       <button class="btn alt small" data-act="closeModal">Close</button>`;
   },
@@ -913,16 +1057,16 @@ const MODALS = {
     const o = v.offer;
     const p = v.players[S.me];
     const others = v.players.filter(q => q.id !== S.me && (!o.to || o.to.includes(q.id)));
-    return `<h3>Your offer</h3><div class="offerline">You give: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'} · You get: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
+    return `<h3>Your Offer</h3><div class="offerline">You give: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'} · You get: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
       ${others.map(q => { const r = o.responses[q.id]; return `<div class="resp"><span class="sw" style="display:inline-block;width:16px;height:16px;border-radius:50%;background:${q.color}"></span><span class="grow">${esc(q.name)}${r && r.a === 'yes' && r.counter ? `: you give ${resList(r.give)} for ${resList(r.get)}` : ''}</span>${r && r.a === 'yes' ? `<button class="btn green small" data-act="confirmTrade" data-w="${q.id}" ${hasRes(p.res, r.give) ? '' : 'disabled'}>${r.counter ? 'Accept' : 'Trade'}</button>` : r ? '<span>❌</span>' : '<span class="muted">thinking…</span>'}</div>`; }).join('')}
-      <div class="row" style="margin-top:8px"><button class="btn alt" data-act="cancelOffer">Cancel offer</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Hide</button></div>`;
+      <div class="row" style="margin-top:8px"><button class="btn alt" data-act="cancelOffer">Cancel Offer</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Hide</button></div>`;
   },
   trade(v) {
     const p = v.players[S.me];
     const md = S.ui.md;
     md.tab = md.tab || 'players';
     md.give = md.give || {}; md.get = md.get || {};
-    const tabs = `<div class="seg" style="margin-bottom:8px"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">With players</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">With bank / harbor</button></div>`;
+    const tabs = `<div class="seg" style="margin-bottom:8px"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">With Players</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">With Bank / Harbor</button></div>`;
     if (md.tab === 'bank') {
       const ratios = harborRatios(v, S.me);
       return `${tabs}<div class="muted">Give</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bgive === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bgive" data-k="${k}" ${p.res[k] >= ratios[k] ? '' : 'disabled'}><span class="ic">${resIcon(k, 20)}</span>${ratios[k]}:1 (${p.res[k]})</button>`).join('')}</div>
@@ -930,7 +1074,7 @@ const MODALS = {
         <div class="row" style="margin-top:10px"><button class="btn green" data-act="bankGo" ${md.bgive && md.bget && md.bgive !== md.bget && p.res[md.bgive] >= ratios[md.bgive] ? '' : 'disabled'}>Trade</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Done</button></div>`;
     }
     const g = sumRes(md.give), w = sumRes(md.get);
-    const label = g && w ? 'Offer to everyone' : w ? 'Ask what they want for it' : g ? 'Ask what they\'ll give' : 'Offer';
+    const label = g && w ? 'Offer to Everyone' : w ? 'Ask what they want for it' : g ? 'Ask what they\'ll give' : 'Offer';
     return `${tabs}<div class="muted">You give <i>(leave empty to let them name a price)</i></div><div class="stepgrid">${RES.map(k => stepper(k, md.give[k] || 0, p.res[k], 'giveStep', `<div class="have">have ${p.res[k]}</div>`)).join('')}</div>
       <div class="muted" style="margin-top:6px">You want <i>(or leave empty)</i></div><div class="stepgrid">${RES.map(k => stepper(k, md.get[k] || 0, 9, 'getStep')).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn green" data-act="offerGo" ${g || w ? '' : 'disabled'}>${label}</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
@@ -940,12 +1084,12 @@ const MODALS = {
     const sel = S.ui.md.gold || (S.ui.md.gold = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
     const tot = sumRes(sel);
     const tre = (v.log.slice(-4).some(e => e.t && e.t.includes('sunken treasure')));
-    return `<h3>${tre && hasArt('treasure_chest') ? AIMG('treasure_chest', 'h3img') : '💰'} ${tre ? 'Sunken treasure' : 'Gold vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
+    return `<h3>${tre && hasArt('treasure_chest') ? AIMG('treasure_chest', 'h3img') : '💰'} ${tre ? 'Sunken Treasure' : 'Gold Vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
       <div class="stepgrid">${RES.map(k => stepper(k, sel[k], Math.min(v.bank[k], sel[k] + n - tot), 'goldStep')).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${n}</span><button class="btn green" data-act="goldGo" ${tot === n ? '' : 'disabled'}>Take</button></div>`;
   },
   log(v) {
-    return `<h3>Game log</h3><div class="logfull">${v.log.filter(e => !e.quiet).slice().reverse().map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('')}</div><button class="btn alt small" data-act="closeModal">Close</button>`;
+    return `<h3>Game Log</h3><div class="logfull">${v.log.filter(e => !e.quiet).slice().reverse().map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('')}</div><button class="btn alt small" data-act="closeModal">Close</button>`;
   },
   cards(v) {
     const p = v.players[S.me];
@@ -968,9 +1112,9 @@ const MODALS = {
       return `<div class="dev"><div class="art ${hasArt(fn) ? 'img' : ''}">${hasArt(fn) ? AIMG(fn, 'cardimg') : icon[t]}</div><div class="d"><b>${DEV_INFO[t].name} ×${g.n}</b>${DEV_INFO[t].desc}${g.ready < g.n && t !== 'landmark' ? ' <i>(new cards can be played next turn)</i>' : ''}</div>
         ${t !== 'landmark' ? `<button class="btn small" data-act="playCard" data-c="${t}" ${okPhase ? '' : 'disabled'}>Play</button>` : ''}</div>`;
     }).join('');
-    return `<h3>Fortune cards</h3>${list || '<p class="muted">No cards yet. Buy one for 🐑🌾🪨.</p>'}
+    return `<h3>Deck</h3>${list || `<p class="muted">No fortune cards yet. Buy one for ${costHtml(costOf(v, S.me, 'card'))}.</p>`}
       ${v.devPlayed && mine ? '<p class="muted">You already played a card this turn.</p>' : ''}
-      ${v.options.isles ? (() => { const hb = Object.keys(v.buildings).some(x => v.buildings[x].owner === S.me && v.board.vertices[x].harbor); const st = LIGHT_STAGES[p.light]; return `<div class="dev"><div class="art ${hasArt('lighthouse_1') ? 'img' : ''}">${hasArt('lighthouse_1') ? AIMG('lighthouse_' + Math.max(1, p.light), 'lhimg') : '🗼'}</div><div class="d"><b>Lighthouse · stage ${p.light}/4</b>${p.light >= 4 ? 'Lit! +2 points.' : `Four stages, built from a harbor village or town. Lit = +2 points, first lit +1 more${v.lightFirst !== null ? ` (${esc(v.players[v.lightFirst].name)} was first)` : ''}.`}${hb ? '' : ' <i>Needs a building on a harbor.</i>'}</div>${p.light < 4 ? `<button class="btn small" data-act="buildLight" ${canBuildNow(v) && hb && hasRes(p.res, st) ? '' : 'disabled'}>Build ${costHtml(st)}</button>` : ''}</div>
+      ${v.options.isles ? (() => { const hb = Object.keys(v.buildings).some(x => v.buildings[x].owner === S.me && v.board.vertices[x].harbor); const st = LIGHT_STAGES[p.light]; return `<div class="dev"><div class="art ${hasArt('lighthouse_1') ? 'img' : ''}">${hasArt('lighthouse_1') ? AIMG('lighthouse_' + Math.max(1, p.light), 'lhimg') : '🗼'}</div><div class="d"><b>Lighthouse · Stage ${p.light}/4</b>${p.light >= 4 ? 'Lit! It is worth +2 points.' : `Your own wonder. Build it one stage at a time; each stage has its own cost, shown on the button. Once all 4 stages are done the lighthouse is lit for +2 points, and the first one lit in the game earns +1 more${v.lightFirst !== null ? ` (${esc(v.players[v.lightFirst].name)} was first)` : ''}.`}${hb ? '' : ' <i>You need a village or town on a harbor to start.</i>'}</div>${p.light < 4 ? `<button class="btn small" data-act="buildLight" ${canBuildNow(v) && hb && hasRes(p.res, st) ? '' : 'disabled'}>Build ${costHtml(st)}</button>` : ''}</div>
         <div class="dev"><div class="art">${hasArt('res_cloth') ? AIMG('res_cloth', 'mimg') : '🧵'}</div><div class="d"><b>Cloth: ${p.cloth}</b>Every 2 cloth is a point (${clothVP(p)} now). Weaver hamlets trade cloth on their number with anyone who has a building on or beside the hamlet, or a ship touching it.</div></div>`; })() : ''}
       ${v.options.fleets ? `<div class="dev"><div class="art">💨</div><div class="d"><b>Swift Sails</b>${p.swift ? 'Fitted: you can set sail twice each turn.' : 'Permanent upgrade: set sail twice each turn.'}</div>${p.swift ? '' : `<button class="btn small" data-act="buySwift" ${canBuildNow(v) && hasRes(p.res, COST.swift) ? '' : 'disabled'}>Fit ${costHtml(COST.swift)}</button>`}</div>` : ''}
       <div class="row" style="margin-top:8px"><span class="muted grow">${v.deckCount} left in the deck</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
@@ -989,12 +1133,12 @@ const MODALS = {
     if (v.longestRoad === q.id) add('🏅', 'Longest Highway', '+2 pts');
     if (v.largestArmy === q.id) add('🏅', 'Largest Militia', '+2 pts');
     if (q.charters && q.charters.length) add('🏴', 'New isles settled', `+${q.charters.length} pts`);
-    if (v.options.wardens) { add('🪖', 'Rallied warden strength', defenseOf(v, q.id)); if (q.shields) add('🛡️', 'Realm Shields', `+${q.shields} pts`); }
+    if (v.options.wardens) { add('🪖', 'Rallied warden strength', defenseOf(v, q.id)); if (q.shields) add('🛡️', 'Realm Shields', `+${q.shields} pts`); if (q.wares) add('🧶', 'Wares (Yarn · Parchment · Steel)', `${q.wares.yarn} · ${q.wares.parchment} · ${q.wares.steel}`); const pal = Object.values(v.buildings).filter(b => b.owner === q.id && b.wall).length; if (pal) add('🪵', 'Palisades (hand limit ' + (7 + 2 * pal) + ')', pal); }
     if (v.options.caravans) { add('🪙', 'Coins', q.coins); if (v.purse === q.id) add('👛', 'Golden Purse', '+1 pt'); if (v.caravanMaster === q.id) add('🐪', 'Caravan Master', '+1 pt'); }
-    if (v.options.fleets) { if (q.rescues) add('🛟', 'Crews rescued', `+${q.rescues} pts`); if (v.cartographer === q.id) add('🧭', 'Cartographer', '+2 pts'); if (q.swift) add('💨', 'Swift Sails', 'fitted'); }
+    if (v.options.fleets) { if (q.rescues) add('🛟', 'Crews rescued', `+${q.rescues} pts`); if (v.cartographer === q.id) add('🧭', 'Cartographer', '+2 pts'); if (q.swift) add('💨', 'Swift Sails', 'Fitted'); }
     if (v.options.isles) { add('🧵', 'Cloth (2 = 1 pt)', q.cloth); add('🗼', 'Lighthouse stages', `${q.light}/4`); }
-    return `<h3 style="display:flex;align-items:center;gap:8px">${portrait(q.name, q.color, q.kind === 'bot', 34)} ${esc(q.name)}${q.kind === 'bot' ? ` <small class="muted">computer · ${q.difficulty}</small>` : ''}</h3>
-      <p style="margin:0 0 6px"><b style="font-size:20px">${mine ? q.vpTotal : q.vp}</b> points${mine ? '' : ' showing'} · goal ${v.options.vpToWin}</p>
+    return `<h3 style="display:flex;align-items:center;gap:8px">${portrait(q.name, q.color, q.kind === 'bot', 34)} ${esc(q.name)}${q.kind === 'bot' ? ` <small class="muted">Computer · ${q.difficulty[0].toUpperCase() + q.difficulty.slice(1)}</small>` : ''}</h3>
+      <p style="margin:0 0 6px"><b style="font-size:20px">${mine ? q.vpTotal : q.vp}</b> points${mine ? '' : ' showing'} · Goal: ${v.options.vpToWin}</p>
       <div class="ilist">${rows.join('')}</div>
       <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
@@ -1004,10 +1148,10 @@ const MODALS = {
     const holder = id => id === null || id === undefined ? 'nobody yet' : esc(v.players[id].name);
     return `<h3>🐪 Rivers &amp; Caravans</h3>
       <p class="muted" style="margin:0 0 6px">You have <b>${p.coins} coin${p.coins === 1 ? '' : 's'}</b>. Earn them by bridging the river (bridges cost ${costHtml(COST_BRIDGE)}), building beside it, and sending caravans. Golden Purse (+1 point): most coins, at least 4, now ${holder(v.purse)}. Caravan Master (+1 point): most caravans sent, at least 3, now ${holder(v.caravanMaster)}.</p>
-      <b>Buy from the bazaar</b> <span class="muted">(${COIN_PRICE} coins each, ${Math.max(0, 2 - (v.coinBuys || 0))} left this turn)</span>
+      <b>Buy from the Bazaar</b> <span class="muted">(${COIN_PRICE} coins each, ${Math.max(0, 2 - (v.coinBuys || 0))} left this turn)</span>
       <div class="pickgrid" style="margin:6px 0 10px">${RES.map(k => `<button class="pick" style="--rc:${RES_INFO[k].color}" data-act="coinBuy" data-k="${k}" ${build && p.coins >= COIN_PRICE && (v.coinBuys || 0) < 2 && v.bank[k] > 0 ? '' : 'disabled'}><span class="ic">${resIcon(k, 20)}</span>${RES_INFO[k].name}</button>`).join('')}</div>
-      <div class="row"><span class="grow"><b>Send a caravan</b> <span class="muted">${costHtml(COST.caravan)} · extends the line from the oasis (${v.camels.length}/${CARAVAN_MAX}). You earn 1 coin, and every other player with a building where it stops earns 1 too.</span></span>
-      <button class="btn small green" data-act="caravanMode" ${build && hasRes(p.res, COST.caravan) && ts.length ? '' : 'disabled'}>Send caravan</button></div>
+      <div class="row"><span class="grow"><b>Send a Caravan</b> <span class="muted">${costHtml(COST.caravan)} · extends the line from the oasis (${v.camels.length}/${CARAVAN_MAX}). You earn 1 coin, and every other player with a building where it stops earns 1 too.</span></span>
+      <button class="btn small green" data-act="caravanMode" ${build && hasRes(p.res, COST.caravan) && ts.length ? '' : 'disabled'}>Send Caravan</button></div>
       <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
   realm(v) {
@@ -1019,51 +1163,58 @@ const MODALS = {
     const maxR = wardenMaxRank(v, me);
     const cP = costOf(v, me, 'promote');
     const wRows = ws.map(w => `<div class="dev ${w.v === S.ui.md.sel ? 'sel' : ''}"><div class="art"><svg width="38" height="38" viewBox="-22 -26 44 46">${wardenShape(p.color, w.rank, w.active)}</svg></div>
-      <div class="d"><b>Warden · rank ${w.rank}</b>${w.active ? '🔥 Rallied (counts against raiders)' : 'Resting (rally to count)'}</div>
+      <div class="d"><b>Warden · Rank ${w.rank}</b>${w.active ? '🔥 Rallied (counts against raiders)' : 'Resting (rally to count)'}</div>
       <div class="row" style="gap:4px;flex-wrap:nowrap">
         ${!w.active ? `<button class="btn small" data-act="wAct" data-w="rally" data-at="${w.v}" ${build && hasRes(p.res, COST.rally) ? '' : 'disabled'}>Rally ${costHtml(COST.rally)}</button>` : ''}
         ${w.rank < 3 ? `<button class="btn small alt" data-act="wAct" data-w="promote" data-at="${w.v}" ${build && w.rank < maxR && w.promoted !== v.turn && hasRes(p.res, cP) ? '' : 'disabled'}>Promote ${costHtml(cP)}</button>` : ''}
-        ${chase.has(w.v) ? `<button class="btn small gold" data-act="wChase" data-at="${w.v}" ${mainMine ? '' : 'disabled'}>Chase bandit</button>` : ''}
+        ${chase.has(w.v) ? `<button class="btn small gold" data-act="wChase" data-at="${w.v}" ${mainMine ? '' : 'disabled'}>Chase Bandit</button>` : ''}
       </div></div>`).join('');
     const myTown = Object.values(v.buildings).some(b => b.owner === me && b.type === 'town');
     const hallRows = Object.entries(HALLS).map(([k, H]) => {
       const lvl = p.halls[k], holder = v.hallCharter[k];
       const pips = [1, 2, 3, 4].map(i => `<span class="hp ${i <= lvl ? 'on' : ''}">${i}</span>`).join('');
       const others = v.players.filter(q => q.id !== me && q.halls[k]).map(q => `<span style="color:${q.color}">${esc(q.name)} ${q.halls[k]}</span>`).join(' · ');
-      const next = lvl < 4 ? H.perks[lvl] || 'Basic hall' : 'Complete';
+      const next = lvl < 4 ? H.perks[lvl] || 'Basic Hall' : 'Complete';
       return `<div class="dev"><div class="art">${hasArt('hall_' + k) ? AIMG('hall_' + k, 'mimg') : H.icon}</div><div class="d"><b>${H.name}</b> ${pips}${holder !== null ? ` <span class="muted">Charter: ${esc(v.players[holder].name)}</span>` : ''}<br>
         <span class="muted">Next: ${lvl < 4 ? (lvl === 0 ? 'Level 1 (step toward the perks)' : `Level ${lvl + 1}: ${next}`) : 'Complete'}</span>${others ? `<br><small>${others}</small>` : ''}</div>
-        ${lvl < 4 ? `<button class="btn small" data-act="hallUp" data-h="${k}" ${build && myTown && p.res[H.res] >= lvl + 1 ? '' : 'disabled'}>Raise ${resIcon(H.res, 13).repeat(lvl + 1)}</button>` : ''}</div>`;
+        ${lvl < 4 ? `<button class="btn small" data-act="hallUp" data-h="${k}" ${build && myTown && (p.wares[HALL_WARE[k]] || 0) >= lvl + 1 ? '' : 'disabled'}>Raise ${WARES[HALL_WARE[k]].icon.repeat(lvl + 1)}</button>` : ''}</div>`;
     }).join('');
     return `<h3>🪖 Wardens &amp; Raiders</h3>
       <p class="muted" style="margin:0 0 6px">Raider fleet: <b>${v.raid.pos}/${RAID_LEN}</b> (moves on any roll showing a 1). They attack with <b>${str}</b> (one per town on the board) against <b>${tot}</b> rallied warden strength.
       Win: the strongest defender earns a Realm Shield (+1 point). Lose: town owners with the weakest defense lose half their cards and a Hall level. All wardens rest afterward.</p>
-      <div class="row" style="margin-bottom:6px"><b class="grow">Your wardens (${ws.length}/${ws.length + p.wardensLeft})</b><button class="btn small green" data-act="wardenMode" ${build && p.wardensLeft && hasRes(p.res, COST.warden) && legalWardenSpots(v, me).length ? '' : 'disabled'}>+ Station warden ${costHtml(COST.warden)}</button></div>
+      <div class="row" style="margin-bottom:6px"><b class="grow">Your Wardens (${ws.length}/${ws.length + p.wardensLeft})</b><button class="btn small green" data-act="wardenMode" ${build && p.wardensLeft && hasRes(p.res, COST.warden) && legalWardenSpots(v, me).length ? '' : 'disabled'}>+ Station Warden ${costHtml(COST.warden)}</button></div>
       ${wRows || '<p class="muted">No wardens yet. Station one on an empty corner next to your road. Wardens block other players\' roads and can chase the bandit off a tile they touch.</p>'}
-      <h3 style="margin-top:10px">Halls ${myTown ? '' : '<small class="muted">(need a town)</small>'}</h3>
+      <h3 style="margin-top:10px">Halls ${myTown ? '' : '<small class="muted">(needs a town)</small>'}</h3>
       ${hallRows}
-      <p class="muted" style="margin:4px 0 0">Level n costs n of the hall's resource. First to level 4 in a hall wins its Charter (+2 points).</p>
+      <p class="muted" style="margin:4px 0 0">Halls are raised with <b>wares</b>: a town on pasture makes ${WARES.yarn.icon} Yarn, on forest ${WARES.parchment.icon} Parchment, on mountains ${WARES.steel.icon} Steel (1 resource + 1 ware instead of 2 resources). Level n costs n wares. First to level 4 in a hall wins its Charter (+2 points).</p>
+      <p style="margin:6px 0 2px"><b>Your wares:</b> ${Object.entries(WARES).map(([k, W]) => `${W.icon} ${W.name} <b>${p.wares[k] || 0}</b>`).join(' · ')}</p>
+      <h3 style="margin-top:10px">Palisades <small class="muted">(walls around your towns)</small></h3>
+      <div class="row"><span class="grow muted">Each palisade raises the hand limit when a 7 is rolled by 2 (yours is <b>${handLimit(v, me)}</b>). Up to ${WALL_MAX}.</span><button class="btn small green" data-act="wallMode" ${build && hasRes(p.res, COST.wall) && legalWalls(v, me).length ? '' : 'disabled'}>Build ${costHtml(COST.wall)}</button></div>
       <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
   menu(v) {
     const code = S.role === 'host' ? H.lobby.code : S.role === 'client' ? C.code : null;
     return `<h3>Menu</h3>
-      <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Voyages' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · goal ${v.options.vpToWin} pts</p>
+      <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Voyages' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · Goal: ${v.options.vpToWin} pts</p>
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
-      ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
+      ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full Screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
-      ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
+      ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer Speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
       <div class="row" style="margin-bottom:8px"><span class="grow">Bank</span>${RES.map(k => `${resIcon(k, 20)}${v.bank[k]}`).join(' ')}</div>
       <div class="row">
-        <button class="btn alt small" data-act="rules">How to play</button>
-        <button class="btn alt small" data-act="reload">Reload app</button>
-        <button class="btn small" data-act="leaveConfirm">Leave game</button>
-        <span class="grow"></span><button class="btn green small" data-act="closeModal">Back to game</button>
+        <button class="btn alt small" data-act="rules">How to Play</button>
+        <button class="btn alt small" data-act="reload">Reload App</button>
+        <button class="btn small" data-act="leaveConfirm">Leave Game</button>
+        <span class="grow"></span><button class="btn green small" data-act="closeModal">Back to Game</button>
       </div>
       ${S.ui.md.confirmLeave ? `<p><b>${S.role === 'client' ? 'You can rejoin from the main menu.' : 'Your game is saved; you can resume it from the main menu.'}</b> <button class="btn tiny" data-act="leaveKeep">Leave</button></p>` : ''}`;
   },
+  xinfo() {
+    const f = XHELP[S.ui.md.x]; if (!f) return '';
+    return `<div class="xhelp">${f()}</div><div class="row" style="margin-top:8px"><span class="grow"></span>${S.ui.md.back ? '<button class="btn alt small" data-act="xback">Back</button>' : ''}<button class="btn green small" data-act="${S.ui.md.back ? 'closeModal' : 'xback'}">Got It</button></div>`;
+  },
   rules() {
-    return `<h3>How to play Hexstead</h3>
+    return `<h3>How to Play Hexstead</h3>
     <div style="font-size:13px;line-height:1.45">
     <p><b>Goal:</b> be the first to reach the target points (usually 10) on your turn.</p>
     <p><b>Setup:</b> everyone places a village and a road, then again in reverse order. Your second village gives you one of each neighboring resource.</p>
@@ -1076,11 +1227,10 @@ const MODALS = {
     <p><b>Bonuses (2 pts each):</b> Longest Highway (5+ continuous roads) and Largest Militia (3+ Militia played).</p>
     <p><b>5–6 players:</b> the Great Isle map, a bigger bank and deck, and an extra build phase after each turn.</p>
     <p><b>⛵ Voyages:</b> Ships ${costHtml(COST.ship)} sail along water edges from your village or another ship (roads and ships only connect at your own buildings). Settling a new outer isle earns an Explorer's Charter (+1 point). Building next to the Mist reveals what's there, and land discoveries give you a free card. Gold Veins pay any resource you choose. On a 7 you may move the bandit or the Sea Raider; the raider blocks new ships beside it and robs ship owners. Longest Highway counts roads and ships together.</p>
-    <p><b>🗼 Isle Landmarks</b> (Voyages lobby option, +2 points to win): Weaver hamlets on outer isles trade 1 cloth when their number rolls with anyone who has a building on or beside them, or a ship touching them (every 2 cloth = 1 point). Pirate forts guard other coasts: with a ship touching one, storm it for ${costHtml(COST.storm)} once a turn; roll 4+ to land a hit, and 2 hits capture it as your village plus 2 plunder. Build a 4-stage lighthouse from a harbor (Cards panel): lit = +2 points, first lit +1.</p>
-    <p><b>🧭 Explorer Fleets</b> (Voyages lobby option, +2 points to win): Stranded crews wait on the coasts of outer isles. Reach one with a ship, road or village to rescue them (+1 point each). Some Mist tiles hide sunken treasure (pick 2 resources). The first player to lift 3 Mist tiles becomes the Cartographer (+2 points). Swift Sails ${costHtml(COST.swift)} (in the Cards panel) let you set sail twice a turn.</p>
-    <p><b>🐪 Rivers &amp; Caravans</b> (lobby option, +1 point to win): A river winds across the island. A road along it is a bridge ${costHtml(COST_BRIDGE)} and earns 1 coin; a village or town beside it earns 1 coin too. Send a caravan ${costHtml(COST.caravan)} to extend the camel line from the oasis: you earn 1 coin and every other player with a building at its stop earns 1. Spend ${COIN_PRICE} coins for any resource (twice per turn). Golden Purse (+1): most coins, at least 4. Caravan Master (+1): most caravans, at least 3.</p>
-    <p><b>🪖 Wardens &amp; Raiders</b> (lobby option, +2 points to win): Station a warden ${costHtml(COST.warden)} on an empty corner by your road. Wardens block other players' roads. Rally ${costHtml(COST.rally)} to make one count against raiders, promote ${costHtml(COST.promote)} to raise its rank (rank 3 needs Guard Hall 3). A rallied warden touching the bandit's tile can chase it off (you move it and steal). Each roll showing a 1 moves the raider fleet one step; at 7 they land, attacking with one strength per town on the board. If rallied wardens match it, the single strongest defender earns a Realm Shield (+1 point); a tie gives each a fortune card. If not, town owners with the weakest defense lose half their cards and a Hall level. Then every warden rests. <b>Halls</b> (need a town): Market (wool), Scholar (timber), Guard (ore); level n costs n of that resource. Level 2 and 3 give perks, and the first to level 4 in a hall wins its Charter (+2 points).</p>
-    </div><button class="btn green small" data-act="closeModal">Got it</button>`;
+    <p><b>The bandit:</b> see <button class="btn tiny alt" data-act="xinfo" data-x="bandit">The Bandit</button></p>
+    <p><b>Expansions:</b> each one adds new pieces and ways to score. Tap one to see how it works.</p>
+    <div class="row wrap">${EXPANSIONS.map(x => `<button class="btn tiny alt" data-act="xinfo" data-x="${x.id}">${x.icon} ${x.name}</button>`).join('')}</div>
+    </div><button class="btn green small" data-act="closeModal">Got It</button>`;
   },
 };
 
@@ -1094,6 +1244,8 @@ const ACT = {
   resume: () => { const sv = LS.get('host'); hostOpen(sv.role, true); },
   rejoin: () => { saveName(); clientJoin(LS.get('session').code, true); },
   rules: () => { S.ui.modal = 'rules'; renderModal(); },
+  xinfo: el => { const back = S.ui.modal === 'rules' ? 'rules' : null; S.ui.modal = 'xinfo'; S.ui.md = { x: el.dataset.x, back }; renderModal(); },
+  xback: () => { S.ui.modal = S.ui.md.back || null; S.ui.md = {}; renderModal(); },
   leave: () => leaveGame(false),
   leaveConfirm: () => { S.ui.md.confirmLeave = true; renderModal(); },
   leaveKeep: () => leaveGame(true),
@@ -1134,6 +1286,7 @@ const ACT = {
   caravanMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'caravan'; renderModal(); renderGame(); },
   coinBuy: el => send({ type: 'build', what: 'coinbuy', at: el.dataset.k }),
   openRealm: () => { S.ui.modal = 'realm'; S.ui.md = {}; renderModal(); },
+  wallMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'wall'; renderModal(); renderGame(); },
   wardenMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'warden'; renderModal(); renderGame(); },
   wAct: el => send({ type: 'build', what: el.dataset.w, at: +el.dataset.at }),
   wChase: el => { S.ui.modal = null; renderModal(); send({ type: 'chaseBandit', at: +el.dataset.at }); },

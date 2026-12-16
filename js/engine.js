@@ -18,6 +18,18 @@ export const HALLS = {
   guard:   { name: 'Guard Hall',   res: 'ore',    icon: '🛡️', perks: ['', 'Promoting a warden costs only ore', 'Wardens can reach rank 3', 'Guard Charter: +2 points if you get here first'] },
 };
 export const RAID_LEN = 7, WARDEN_MAX = 6;
+// Wares: towns on pasture, forest or mountains make 1 resource + 1 ware instead of 2 resources. Halls are raised with wares.
+export const WARES = { yarn: { name: 'Yarn', icon: '🧶', from: 'pasture', hall: 'market' }, parchment: { name: 'Parchment', icon: '📜', from: 'forest', hall: 'scholar' }, steel: { name: 'Steel', icon: '⚙️', from: 'mountains', hall: 'guard' } };
+export const HALL_WARE = { market: 'yarn', scholar: 'parchment', guard: 'steel' };
+// Palisade: a wall around one of your towns. Each raises your hand limit on a 7 by 2.
+COST.wall = { clay: 2 };
+export const WALL_MAX = 3;
+export const handLimit = (state, pid) => 7 + 2 * Object.values(state.buildings).filter(b => b.owner === pid && b.wall).length;
+export function legalWalls(state, pid) {
+  if (!state.options.wardens) return [];
+  if (Object.values(state.buildings).filter(b => b.owner === pid && b.wall).length >= WALL_MAX) return [];
+  return Object.entries(state.buildings).filter(([, b]) => b.owner === pid && b.type === 'town' && !b.wall).map(([v]) => +v);
+}
 // Rivers & Caravans: our own expansion. Bridges cross the river, coins buy goods, caravans spread trade.
 export const COST_BRIDGE = { clay: 2, timber: 1 };
 COST.caravan = { grain: 1, wool: 1 };
@@ -207,7 +219,7 @@ export function createGame(opts) {
     ...(opts.caravans ? { coins: 0 } : {}),
     ...(opts.fleets && voyages ? { rescues: 0, lifted: 0, swift: false } : {}),
     ...(opts.isles && voyages ? { cloth: 0, light: 0, fortsTaken: 0 } : {}),
-    ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX } : {}),
+    ...(opts.wardens ? { halls: { market: 0, scholar: 0, guard: 0 }, shields: 0, wardensLeft: WARDEN_MAX, wares: { yarn: 0, parchment: 0, steel: 0 } } : {}),
   }));
   const bank = {}; for (const k of RES) bank[k] = spec.bank;
   // random seating order for who goes first
@@ -601,7 +613,7 @@ const ACTIONS = {
       const discard = {};
       for (const q of state.players) {
         const c = sumRes(q.res);
-        if (c > 7) discard[q.id] = Math.floor(c / 2);
+        if (c > handLimit(state, q.id)) discard[q.id] = Math.floor(c / 2);
       }
       state.returnPhase = 'main';
       if (Object.keys(discard).length) { state.discard = discard; state.phase = 'discard'; }
@@ -611,13 +623,17 @@ const ACTIONS = {
     // production
     const gains = state.players.map(() => emptyRes());
     const gold = {};
+    const wareGain = state.players.map(() => ({ yarn: 0, parchment: 0, steel: 0 }));
+    const wareOf = t => state.options.wardens ? Object.keys(WARES).find(k => WARES[k].from === t) : null;
     for (const h of state.board.hexes) {
       if (h.token !== sum || h.id === state.bandit || !isLand(h.terrain)) continue;
       const r = TERRAIN[h.terrain].res;
       for (const v of h.vertices) {
         const b = state.buildings[v];
         if (!b) continue;
-        const n = b.type === 'town' ? 2 : 1;
+        let n = b.type === 'town' ? 2 : 1;
+        const wk = b.type === 'town' ? wareOf(h.terrain) : null;
+        if (wk) { n = 1; wareGain[b.owner][wk]++; }
         if (h.terrain === 'gold') gold[b.owner] = (gold[b.owner] || 0) + n;
         else if (r) gains[b.owner][r] += n;
       }
@@ -634,6 +650,7 @@ const ACTIONS = {
     gains.forEach((g, i) => {
       const got = [];
       for (const r of RES) if (g[r]) { state.players[i].res[r] += g[r]; state.bank[r] -= g[r]; got.push(`${g[r]} ${r}`); }
+      for (const wk of Object.keys(WARES)) if (wareGain[i][wk]) { state.players[i].wares[wk] += wareGain[i][wk]; got.push(`${wareGain[i][wk]} ${WARES[wk].name.toLowerCase()}`); }
       if (got.length) parts.push(`${state.players[i].name}: ${got.join(', ')}`);
     });
     for (const o of Object.keys(gold)) parts.push(`${state.players[o].name}: ${gold[o]} gold`);
@@ -862,15 +879,23 @@ const ACTIONS = {
       }
       return ok();
     }
+    if (what === 'wall') {
+      if (!legalWalls(state, pid).includes(at)) return err('Walls go around your own towns (3 at most)');
+      if (!hasRes(p.res, COST.wall)) return err('Not enough resources');
+      payRes(state, p, COST.wall);
+      state.buildings[at].wall = true;
+      log(state, `${p.name} builds a palisade (hand limit ${handLimit(state, pid)}).`, { kind: 'build', pid, v: at });
+      return ok();
+    }
     if (what === 'hall') {
       const H = HALLS[at];
       if (!state.options.wardens || !H) return err('Not in this game');
       const lvl = p.halls[at];
       if (lvl >= 4) return err('Already at the top');
       if (!Object.values(state.buildings).some(b => b.owner === pid && b.type === 'town')) return err('You need a town first');
-      const c = { [H.res]: lvl + 1 };
-      if (!hasRes(p.res, c)) return err(`Needs ${lvl + 1} ${H.res}`);
-      payRes(state, p, c);
+      const wk = HALL_WARE[at];
+      if ((p.wares[wk] || 0) < lvl + 1) return err(`Needs ${lvl + 1} ${WARES[wk].name.toLowerCase()}`);
+      p.wares[wk] -= lvl + 1;
       p.halls[at] = lvl + 1;
       let extra = '';
       if (lvl + 1 === 3 && at === 'scholar' && state.deck.length) { p.dev.push({ type: state.deck.pop(), turn: state.turn }); extra = ' and draws a fortune card'; }

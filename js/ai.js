@@ -5,7 +5,7 @@ import {
   stealTargets, banditAllowed, totalVP, visibleVP,
   LIGHT_STAGES, stormable,
   edgeCost, caravanTargets, COIN_PRICE, CARAVAN_MAX,
-  HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
+  HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf, HALL_WARE, legalWalls,
 } from './engine.js';
 
 const TIER = { easy: 1, medium: 2, hard: 3 };
@@ -500,7 +500,12 @@ function wardenMove(state, pid, tier, memo) {
       return { type: 'build', what: 'warden', at: spots[0] };
     }
   }
-  if (iHaveTown && (memo.halls || 0) < 2) {
+  // palisade when the hand is getting big
+  if ((memo.walls || 0) < 1 && has(p.res, COST.wall) && Object.values(p.res).reduce((a, b) => a + b, 0) >= 7) {
+    const ws = legalWalls(state, pid);
+    if (ws.length && (tier >= 2 || rnd() < 0.5)) { memo.walls = (memo.walls || 0) + 1; return { type: 'build', what: 'wall', at: ws[0] }; }
+  }
+  if (iHaveTown && (memo.halls || 0) < 3) {
     const g = goal(state, pid);
     const need = g ? COST[g] : {};
     const order = Object.keys(HALLS).sort((a, b) => {
@@ -508,10 +513,10 @@ function wardenMove(state, pid, tier, memo) {
       return ca - cb || p.halls[b] - p.halls[a];
     });
     for (const k of order) {
-      const lvl = p.halls[k], r = HALLS[k].res;
+      const lvl = p.halls[k];
       if (lvl >= 4) continue;
       if (lvl >= 3 && state.hallCharter[k] !== null) continue;
-      const spare = p.res[r] - (need[r] || 0);
+      const spare = (p.wares && p.wares[HALL_WARE[k]]) || 0;
       if (spare >= lvl + 1 && (tier >= 2 || rnd() < 0.5)) { memo.halls = (memo.halls || 0) + 1; return { type: 'build', what: 'hall', at: k }; }
     }
   }
