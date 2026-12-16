@@ -650,3 +650,29 @@ h3 .h3img { width: 30px; height: 30px; vertical-align: -7px; object-fit: contain
 .die.r i { background: #fff6e8; }
 .die.big { filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
 #zoomer svg.board { position: absolute; left: 0; top: 0; }
+
+/* ---------- v4.1 readability ---------- */
+/* dock: disabled buttons stay readable, costs sit in a dark pill */
+.buildcol .bb[disabled] { opacity: 1; filter: none; }
+.buildcol .bb[disabled] .bi { opacity: .6; filter: saturate(.6); }
+.buildcol .bb[disabled] .bl b { opacity: .72; }
+.buildcol .bb .cst:not(.rd) { background: rgba(0,0,0,.38); border-radius: 7px; padding: 1px 4px; width: max-content; max-width: 100%; }
+.buildcol .bb[disabled] .cst { opacity: .9; }
+.buildcol .bb .cst .ricon { width: 12px; height: 12px; filter: drop-shadow(0 0 1px rgba(255,255,255,.35)); }
+/* resource rail: icons on a faint round backing, zero counts stay legible */
+.handcol .rc .ic { border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.2), rgba(255,255,255,.05) 70%); padding: 2px; }
+.handcol .rc.zero { opacity: 1; }
+.handcol .rc.zero .ic { opacity: .78; filter: brightness(1.15); }
+.handcol .rc.zero .ct, .handcol .rc.zero .nm { opacity: .6; }
+/* top bar: full names */
+.topbar .pchip .pn { font-size: 11px; letter-spacing: -.1px; }
+.topbar .pchip { gap: 4px; }
+.topbar .pchip .vp { padding: 0 7px 0 12px; }
+/* legal build spots: pulsing ring */
+.ring { transform-box: fill-box; transform-origin: center; animation: ringPulse 1.3s ease-out infinite; }
+@keyframes ringPulse { 0% { transform: scale(.55); opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
+.ogrid { animation: fadeIn .35s ease-out both; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 720px) and (orientation: landscape) { .topbar .pchip .vp small { display: none; } .topbar .pchip .vp { padding: 0 6px 0 11px; } }
+.topbar .players:has(.pchip:nth-child(5)) .pchip .pn small, .topbar .players:has(.pchip:nth-child(5)) .pchip .vp small { display: none; }
+.topbar .players:has(.pchip:nth-child(5)) .pchip .vp { padding: 0 6px 0 10px; font-size: 15px; }

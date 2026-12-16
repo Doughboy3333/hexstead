@@ -193,9 +193,10 @@ function boat(color, dark = false) {
     <path d="M-1 -36 L10 -39 L-1 -42 Z" fill="${color}" stroke="#1a0f06" stroke-width="1"/>`;
 }
 const at = (x, y, inner, cls = '', scale = 1) => `<g class="${cls}" style="transform-origin:${x}px ${y}px"><g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale})" filter="url(#f-soft)">${inner}</g></g>`;
-const atImg = (x, y, inner, cls = '') => `<g class="${cls}" style="transform-origin:${x}px ${y}px">${inner}</g>`;
-const village = (x, y, c, cls) => hasArt('village_' + colorId(c)) ? atImg(x, y, artImg('village_' + colorId(c), x, y + 18, 58), cls) : at(x, y, house(c), cls, 1.55);
-const town = (x, y, c, cls) => hasArt('town_' + colorId(c)) ? atImg(x, y, artImg('town_' + colorId(c), x, y + 20, 76), cls) : at(x, y, townShape(c), cls, 1.6);
+const atImg = (x, y, inner, cls = '', c = null) => `<g class="${cls}" style="transform-origin:${x}px ${y}px"${c ? ` filter="url(#f-p${LIGHT_PIECE.has(colorId(c)) ? 'd' : 'l'})"` : ''}>${inner}</g>`;
+const LIGHT_PIECE = new Set(['white', 'orange']); // light pieces get a dark outline, dark ones a light outline
+const village = (x, y, c, cls) => hasArt('village_' + colorId(c)) ? atImg(x, y, artImg('village_' + colorId(c), x, y + 19, 66), cls, c) : at(x, y, house(c), cls, 1.55);
+const town = (x, y, c, cls) => hasArt('town_' + colorId(c)) ? atImg(x, y, artImg('town_' + colorId(c), x, y + 22, 86), cls, c) : at(x, y, townShape(c), cls, 1.6);
 const ship = (x, y, c, cls) => hasArt('ship_' + colorId(c)) ? atImg(x, y, artImg('ship_' + colorId(c), x, y + 26, 72), cls) : at(x, y + 10, boat(c), cls, 1.2);
 function banditSvg(x, y) {
   if (hasArt('bandit')) return `<g pointer-events="none">${artImg('bandit', x, y + 32, 66)}</g>`;
@@ -246,6 +247,12 @@ function defs() {
   <pattern id="p-wave" width="120" height="70" patternUnits="userSpaceOnUse"><path d="M6 20 q14 -8 28 0 M64 52 q14 -8 28 0 M90 14 q10 -6 20 0 M24 58 q10 -6 20 0" fill="none" stroke="rgba(220,245,255,.16)" stroke-width="2.5" stroke-linecap="round"/></pattern>
   ${texture() ? `<pattern id="p-tex" width="160" height="160" patternUnits="userSpaceOnUse"><image href="${texture()}" width="160" height="160"/></pattern>` : ''}
   <filter id="f-shadow" ${FR}><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-opacity=".5"/></filter>
+  ${['l', 'd'].map(k => `<filter id="f-p${k}" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="dil"/>
+    <feFlood flood-color="${k === 'l' ? '#fff3d2' : '#1a120a'}" flood-opacity="${k === 'l' ? '.85' : '.9'}"/><feComposite in2="dil" operator="in" result="ol"/>
+    <feGaussianBlur in="dil" stdDeviation="2.2" result="bl"/><feOffset in="bl" dx="2" dy="5" result="of"/>
+    <feFlood flood-color="#000" flood-opacity=".6"/><feComposite in2="of" operator="in" result="sh"/>
+    <feMerge><feMergeNode in="sh"/><feMergeNode in="ol"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`).join('')}
   <filter id="f-soft" ${FR}><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-opacity=".45"/></filter>
 </defs>`;
 }
@@ -313,8 +320,10 @@ function decoration(terrain, seed) {
 // ---------- geometry ----------
 export function boardBounds(board) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const h of board.hexes) { minX = Math.min(minX, h.x); maxX = Math.max(maxX, h.x); minY = Math.min(minY, h.y); maxY = Math.max(maxY, h.y); }
-  const px = board.voyages ? 1.0 : 1.75, py = board.voyages ? 1.05 : 1.75;
+  // fit to the land (and Mist) plus room for harbors and the bandit, not the empty sea around it
+  const land = board.hexes.filter(h => h.terrain !== 'sea');
+  for (const h of (land.length ? land : board.hexes)) { minX = Math.min(minX, h.x); maxX = Math.max(maxX, h.x); minY = Math.min(minY, h.y); maxY = Math.max(maxY, h.y); }
+  const px = 1.3, py = 1.4;
   return { x: (minX - px) * S, y: (minY - py) * S, w: (maxX - minX + px * 2) * S, h: (maxY - minY + py * 2) * S };
 }
 // Tall boards are turned sideways so they fill a landscape screen.
@@ -343,7 +352,7 @@ function scenery(vb, b) {
   const coast = (cx, cy, flip) => {
     if (hasArt('shore_left')) {
       const [sw, sh] = ARTMAP.shore_left, w = L * 1.7, h = w * sh / sw;
-      return `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none"><image href="${artUrl('shore_left')}" x="${(-0.12 * w).toFixed(1)}" y="${(-h + 0.06 * h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/></g>`;
+      return `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none" opacity=".7"><image href="${artUrl('shore_left')}" x="${(-0.3 * w).toFixed(1)}" y="${(-h + 0.2 * h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/></g>`;
     }
     const u = (id, x, y, sc, f = false) => `<use href="#a-${id}" transform="translate(${(x * L).toFixed(1)} ${(y * L).toFixed(1)}) scale(${(f ? -1 : 1) * sc} ${sc})"/>`;
     let o = `<g transform="translate(${cx} ${cy}) scale(${flip ? -1 : 1} 1)" pointer-events="none">`;
@@ -391,7 +400,8 @@ export function renderBoard(view, ui) {
   out += `<rect x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}" fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
   out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
   out += scenery(vb, b);
-  out += oceanGrid(b, vb);
+  const seaWork = (ui.shipTargets && ui.shipTargets.length) || (ui.sailFrom && ui.sailFrom.length) || (ui.hexTargets && [...ui.hexTargets].some(id => b.hexes[id] && b.hexes[id].terrain === 'sea')) || (pend && pend.kind === 'ship');
+  if (seaWork) out += `<g class="ogrid">${oceanGrid(b, vb)}</g>`;
   const land = b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog');
   // shallows, surf and beach under each island
   const under = (r, fill, sw, op = 1, extra = '') => `<g opacity="${op}" pointer-events="none" ${extra}>${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('')}</g>`;
@@ -426,7 +436,7 @@ export function renderBoard(view, ui) {
     const hot = ui.hotHexes && ui.hotHexes.has(h.id);
     out += `<g data-h="${h.id}" class="${fresh.h.has(h.id) ? 'reveal' : ''}" style="transform-origin:${x}px ${y}px">`;
     if (t === 'sea') {
-      out += `<polygon points="${hexPoints(x, y, S)}" fill="rgba(255,255,255,0.001)" stroke="rgba(190,225,255,.13)" stroke-width="2.5"/>`;
+      out += `<polygon points="${hexPoints(x, y, S)}" fill="rgba(255,255,255,0.001)" stroke="${seaWork ? 'rgba(190,225,255,.16)' : 'none'}" stroke-width="2.5"/>`;
     } else {
       const tn = 'tile_' + (t === 'fog' ? 'mist' : t);
       if (hasArt(tn)) {
@@ -480,8 +490,8 @@ export function renderBoard(view, ui) {
     let ang = s.ang; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
     const rn = 'road_' + colorId(color);
     if (hasArt(rn)) {
-      const [rw, rh] = ARTMAP[rn], L = len * 1.12, th = Math.max(20, L * rh / rw * 1.15);
-      return `<g class="${cls}" style="transform-origin:${s.mx}px ${s.my}px"><g transform="translate(${s.mx.toFixed(1)} ${s.my.toFixed(1)}) rotate(${ang.toFixed(1)})"><image href="${artUrl(rn)}" x="${(-L / 2).toFixed(1)}" y="${(-th / 2).toFixed(1)}" width="${L.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"/></g></g>`;
+      const [rw, rh] = ARTMAP[rn], L = len * 1.22, th = Math.max(23, L * rh / rw * 1.3);
+      return `<g class="${cls}" style="transform-origin:${s.mx}px ${s.my}px" filter="url(#f-p${LIGHT_PIECE.has(colorId(color)) ? 'd' : 'l'})"><g transform="translate(${s.mx.toFixed(1)} ${s.my.toFixed(1)}) rotate(${ang.toFixed(1)})"><image href="${artUrl(rn)}" x="${(-L / 2).toFixed(1)}" y="${(-th / 2).toFixed(1)}" width="${L.toFixed(1)}" height="${th.toFixed(1)}" preserveAspectRatio="none"/></g></g>`;
     }
     // extrusion goes straight down the screen, the bar itself follows the edge
     const d = shade(color, -0.42), hl = shade(color, 0.4);
@@ -604,7 +614,8 @@ export function renderBoard(view, ui) {
     if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town' || pend.kind === 'warden')) continue;
     const v = b.vertices[vid];
     out += `<circle data-v="${vid}" cx="${v.x * S}" cy="${v.y * S}" r="34" fill="transparent"/>`;
-    out += `<circle class="spot" cx="${v.x * S}" cy="${v.y * S}" r="10" fill="rgba(255,240,170,.85)" stroke="rgba(74,46,22,.8)" stroke-width="2.5" pointer-events="none"/>`;
+    out += `<circle class="ring" cx="${v.x * S}" cy="${v.y * S}" r="22" fill="none" stroke="#fff6c2" stroke-width="4" pointer-events="none"/>`;
+    out += `<circle class="spot" cx="${v.x * S}" cy="${v.y * S}" r="11" fill="rgba(255,240,170,.92)" stroke="rgba(74,46,22,.85)" stroke-width="2.5" pointer-events="none"/>`;
     if (v.harbor) out += `<text x="${v.x * S}" y="${v.y * S - 16}" text-anchor="middle" font-size="15" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="3.5" paint-order="stroke" pointer-events="none">${v.harbor === 'any' ? '3:1' : '2:1'}</text>`;
   }
   // bandit, raider, and a ghost of where you're moving them
