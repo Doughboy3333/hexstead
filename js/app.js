@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.1.1';
+const VERSION = '5.2.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -253,13 +253,15 @@ function scheduleBots() {
   if (!next) return;
   const [pid, action] = next;
   const fast = S.settings.botSpeed === 'fast';
-  let delay = H.state.phase === 'setup' ? (fast ? 250 : 650) : (fast ? 300 : 850);
-  if (action && action.type === 'roll') delay += fast ? 100 : 350;
+  let delay = H.state.phase === 'setup' ? (fast ? 300 : 1000) : (fast ? 350 : 1200);
+  if (action && action.type === 'roll') delay += fast ? 100 : 400;
   if (!action) { H.botTimer = setTimeout(scheduleBots, 1500); return; } // waiting on humans
-  H.botTimer = setTimeout(() => {
+  const run = looked => {
     if (!H.state) return;
     const again = needsBotAction(H.state);
     if (!again || again[0] !== pid || !again[1]) return scheduleBots();
+    // glide the camera over the spot first, then make the move once it is in view
+    if (!looked && pid !== S.me && S.view && panToSpot(S.view, actionSpot(again[1]))) { H.botTimer = setTimeout(() => run(true), CAM_MS + 200); return; }
     const r = apply(H.state, pid, again[1]);
     if (!r.ok) {
       console.warn('bot action failed', again[1], r.error);
@@ -269,7 +271,8 @@ function scheduleBots() {
       else if (H.state.offer && again[1].type === 'respondTrade') apply(H.state, pid, { type: 'respondTrade', id: H.state.offer.id, accept: false });
     }
     hostChanged();
-  }, delay);
+  };
+  H.botTimer = setTimeout(() => run(false), delay);
 }
 function addBot(diff) {
   const used = new Set(H.lobby.seats.map(s => s.color));
@@ -777,7 +780,9 @@ function renderGame() {
   // after the app was in the background (or a big catch-up burst), skip the backlog of animations
   const quietCatchup = firstLoad || document.hidden || S.ui.resumedAt && Date.now() - S.ui.resumedAt < 1200 || newEntries.filter(e => e.kind === 'roll').length > 1;
   const fresh = quietCatchup ? null : playEvents(v, newEntries);
-  if (!quietCatchup && newEntries.length) setTimeout(() => followAction(v, newEntries), 30);
+  const moved = !quietCatchup && newEntries.length && followAction(v, newEntries);
+  wrap.classList.toggle('lagpop', !!moved);
+  if (moved) { clearTimeout(S.ui.lagT); S.ui.lagT = setTimeout(() => wrap.classList.remove('lagpop'), CAM_MS + 900); }
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
     hotHexes: v.dice && !ui.rolling ? new Set(v.board.hexes.filter(h => h.token === v.dice[0] + v.dice[1] && h.id !== v.bandit).map(h => h.id)) : null,
@@ -874,23 +879,40 @@ function animateZoom(to, ms = 480) {
   camAnim = requestAnimationFrame(t => { step(t); });
   setTimeout(() => { if (S.ui.camCommit && !S.ui.gesturing) { S.ui.camCommit = false; committed = null; applyZoom(); } }, ms + 60);
 }
-function followAction(v, entries) {
-  // Slide the camera over other players' builds and moves, keeping the player's own zoom level.
-  if (!S.settings.follow || S.ui.gesturing || S.screen !== 'game' || !document.getElementById('zoomer')) return;
-  const me = S.me, z = S.ui.zoom;
-  if (z.k <= 1.001) return; // whole board already in view
-  if (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000) return;
-  const e = [...entries].reverse().find(x => (x.pid !== undefined ? x.pid !== me : x.to !== undefined ? x.to !== me : x.kind === 'bandit') && (x.v !== undefined || x.e !== undefined || x.hex !== undefined));
-  if (!e) return;
-  const B = v.board, hs = e.v !== undefined ? B.vertices[e.v].hexes : e.e !== undefined ? B.edges[e.e].hexes : [e.hex];
+// Where on the board an action happens: { v } corner, { e } edge, or { hex }.
+const EDGE_BUILDS = new Set(['road', 'ship', 'bridge', 'caravan']), VERTEX_BUILDS = new Set(['village', 'town', 'warden', 'promote', 'rally', 'wall', 'knight']);
+function actionSpot(a) {
+  if (!a) return null;
+  if (a.type === 'placeVillage') return { v: a.vertex };
+  if (a.type === 'placeRoad' || a.type === 'placeShip') return { e: a.edge };
+  if (a.type === 'moveBandit') return { hex: a.hex };
+  if (a.type === 'build' && typeof a.at === 'number') return EDGE_BUILDS.has(a.what) ? { e: a.at } : VERTEX_BUILDS.has(a.what) ? { v: a.at } : null;
+  return null;
+}
+const CAM_MS = 600;
+// Slide the camera so a spot is in view, keeping the player's own zoom. Returns true if the camera moves.
+function panToSpot(v, spot) {
+  if (!spot || !S.settings.follow || S.ui.gesturing || S.screen !== 'game' || !document.getElementById('zoomer')) return false;
+  const z = S.ui.zoom;
+  if (z.k <= 1.001) return false; // whole board already in view
+  if (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000) return false;
+  const B = v.board, hs = spot.v !== undefined ? B.vertices[spot.v]?.hexes : spot.e !== undefined ? B.edges[spot.e]?.hexes : [spot.hex];
+  if (!hs) return false;
   const pts = hs.map(h => hexCenterOnScreen(h)).filter(Boolean);
-  if (!pts.length) return;
+  if (!pts.length) return false;
   const zw = document.getElementById('zoomer'), R = zw.getBoundingClientRect();
   const px = pts.reduce((a, p) => a + p.x, 0) / pts.length - R.left, py = pts.reduce((a, p) => a + p.y, 0) / pts.length - R.top;
   const W = zw.clientWidth, H = zw.clientHeight;
-  if (px > W * 0.2 && px < W * 0.8 && py > H * 0.2 && py < H * 0.8) return; // already comfortably on screen
+  if (px > W * 0.2 && px < W * 0.8 && py > H * 0.2 && py < H * 0.8) return false; // already comfortably on screen
   const K = z.k, p0x = (px - z.x) / K, p0y = (py - z.y) / K;
-  animateZoom({ k: K, x: Math.min(0, Math.max(W - W * K, W / 2 - p0x * K)), y: Math.min(0, Math.max(H - H * K, H / 2 - p0y * K)) });
+  animateZoom({ k: K, x: Math.min(0, Math.max(W - W * K, W / 2 - p0x * K)), y: Math.min(0, Math.max(H - H * K, H / 2 - p0y * K)) }, CAM_MS);
+  return true;
+}
+// After the fact (moves from other phones): look at the newest action by someone else.
+function followAction(v, entries) {
+  const me = S.me;
+  const e = [...entries].reverse().find(x => (x.pid !== undefined ? x.pid !== me : x.to !== undefined ? x.to !== me : x.kind === 'bandit') && (x.v !== undefined || x.e !== undefined || x.hex !== undefined));
+  return !!e && panToSpot(v, e.v !== undefined ? { v: e.v } : e.e !== undefined ? { e: e.e } : { hex: e.hex });
 }
 function applyZoom() {
   const z = S.ui.zoom, svg = document.querySelector('#zoomer svg');

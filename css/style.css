@@ -1024,3 +1024,5 @@ body:has(#modal:not(.hidden)) .turnban { display: none; }
 .pkc small { font: 700 10px/1 system-ui, sans-serif; color: #3a2a18; }
 .pkc.on { background: #ffe9a8; box-shadow: 0 0 0 3px #f2c14e, 0 0 10px #f2c14e; transform: translateY(-3px); }
 .pkc .wic { font-size: 24px; }
+/* v5.2: when the camera glides to someone else's move, the new piece pops in once it is in view */
+#zoomer.lagpop svg .pop, #zoomer.lagpop svg .reveal { animation-delay: .6s; animation-fill-mode: both; }

@@ -365,36 +365,24 @@ export const VOYAGE_MAPS = {
     harbors: ['any', 'any', 'any', 'any', 'timber', 'clay', 'wool', 'wool', 'grain', 'ore'], bank: 24,
     dev: { militia: 20, landmark: 5, roadwork: 3, windfall: 3, monopoly: 3 } },
 };
-// Fixed Voyages maps (our own designs, tuned with the balance score above).
-// . sea  ~ Mist  A gold  F forest  H clay pits  P pasture  G fields  M mountains  D dunes. Odd rows sit half a hex right.
+// Fixed Seafolk maps: island layouts and sizes follow the scenario topologies in Jake's handbook, inside a stretched-hexagon
+// sea frame (rows grow by one hex to the middle row, like the printed frame). Rows are centered; edge cells are always sea.
+// . sea  ~ Mist  A gold  F forest  H clay pits  P pasture  G fields  M mountains  D dunes. Number discs are dealt (6/8 never touch).
 export const VOYAGE_PRESETS = {
   standard: [
-    { id: 'sisters', name: 'Three Sisters', grid: ['.........', '.HGG..A..', '.MFHP..M.', '.FPFMP..~', '.HPGD..~~', '..GM...~~', '.....HG.~'],
-      tokens: [4, 12, 6, 10, 11, 10, 9, 2, 5, 4, 11, 3, 5, 8, 6, 9, 8, 3, 4, 3, 10] },
-    { id: 'scattered', name: 'Scattered Isles', grid: ['......MG.', '.HDM.....', '.FFPH..~~', 'PPMPG..~A', '.GGFG...H', '..MH.....', '.....GH..'],
-      tokens: [5, 8, 10, 10, 4, 6, 4, 11, 9, 3, 12, 5, 2, 8, 6, 11, 3, 9, 5, 5, 8, 3, 4] },
-    { id: 'mist', name: 'Into the Mist', grid: ['.........', '..GHM..~~', '.HFGP..~~', '.PMDGH.~~', '.MFPP..~~', '..GFF..A.', '......MP.'],
-      tokens: [5, 4, 3, 11, 8, 10, 8, 4, 2, 3, 9, 6, 10, 12, 5, 6, 11, 9, 3, 8, 5] },
-    { id: 'shores', name: 'Distant Shores', grid: ['..........', '..GMF...HA', '..GFHP...F', '.PFDMG....', '..MHHG..MP', '..PPF...A.', '......GM..', '..........'],
-      tokens: [4, 3, 8, 10, 9, 9, 10, 4, 5, 5, 6, 11, 2, 6, 12, 8, 11, 3, 5, 9, 5, 12, 4, 2, 3, 8] },
-    { id: 'fourwinds', name: 'Four Winds', starts: 2, grid: ['..........', '.PGP..PMA.', '.HHGH.FMA.', '..FM...GD.', '..........', '.PHF..PGF.', '.GGH.MFFM.', '..M...GP..'],
-      tokens: [3, 10, 6, 8, 10, 3, 9, 8, 11, 12, 9, 2, 4, 5, 4, 6, 11, 5, 11, 3, 8, 3, 4, 6, 2, 4, 8, 5, 11, 9, 12, 10] },
-    { id: 'mistway', name: 'Mistway', starts: 2, grid: ['.............', '.GGM.~~~.MHF.', '.MHPH.~~.PMHP', 'FGGP.~~~.FGFF', '.MFGF.~~.DMHP', '.GMP.~~~.HPD.', '.............'],
-      tokens: [8, 10, 6, 8, 12, 5, 11, 4, 3, 9, 3, 11, 4, 6, 5, 9, 10, 2, 10, 6, 3, 9, 3, 8, 4, 6, 11, 5, 10, 2, 12, 11, 9, 8],
-      fogPool: ['gold', 'gold', 'fields', 'pasture', 'forest', 'hills', 'mountains', 'mountains', 'pasture', 'forest', 'sea', 'sea', 'sea'] },
-    { id: 'sandbar', name: 'Sandbar Divide', grid: ['...........', '.PH.MG..HG.', '.HPFDFM..A.', 'PGGDHHF....', '.HFMDMP..M.', '.PG.FG..PA.', '...........'],
-      tokens: [8, 3, 8, 9, 3, 10, 2, 11, 4, 12, 11, 6, 10, 4, 9, 5, 6, 5, 6, 3, 10, 2, 12, 4, 9, 11, 5, 3, 5, 9] },
+    { id: 'shores', name: 'Heading to New Shores', grid: ['.........', '.FGP..AM..', '.HMFG..G...', '.PGDHF...FA.', '.MPFG.H..P.', '.MHP.GP...', '.........'] },
+    { id: 'fourwinds', name: 'The Four Isles', starts: 2, grid: ['.........', '.FGP..PMF.', '.HMGP.HGFM.', '............', '.PFHM.GMPF.', '.GFH..HPG.', '.........'] },
+    { id: 'mist', name: 'The Mist Isles', starts: 2, grid: ['.........', '.FP.~~.GM.', '.HGM~~~PFH.', '.PDF.~~.MGH.', '.GHF~~~GPM.', '.MP.~~.FG.', '.........'], fogPool: ['gold', 'gold', 'forest', 'hills', 'pasture', 'fields', 'mountains', 'fields', 'pasture', 'sea', 'sea', 'sea'] },
+    { id: 'sandbar', name: 'Across the Desert', grid: ['.........', '.FPGHM.AG.', '.MHFGDP.M..', '.GPMFDH.....', '.HFPMDG.FA.', '.PGHFM.PH.', '.........'] },
+    { id: 'sisters', name: 'The Lost Tribe', grid: ['.........', '.P.FGP.AH.', '.G.HMFG....', '...PFDGH.FM.', '.H.GPMF....', '.M.PHM.PG.', '.........'] },
+    { id: 'scattered', name: 'Cloth Routes', starts: 2, grid: ['.........', '.FGPHMFGP.', '.HM.....PG.', '....A.MG....', '.GP.....MH.', '.PFHGMFHG.', '.........'] },
+    { id: 'mistway', name: 'Pirate Isles', grid: ['.........', '.FPG..AM..', '.HMFP....G.', '.GPHF.HA..M.', '.MGFP....F.', '.GHM..PF..', '.........'] },
   ],
   extended: [
-    { id: 'great', name: 'Great Voyages', grid: ['...........', '.FFHF...GM.', '.HPHMG.....', 'MMGFGD..~~A', '.FFPPHH.~~A', '.MGGGP.....', '..PPM...HP.', '...........'],
-      tokens: [8, 4, 6, 3, 8, 5, 9, 3, 9, 5, 10, 6, 12, 4, 10, 2, 11, 11, 5, 11, 9, 3, 5, 6, 2, 10, 8, 4, 12, 8, 11, 4, 3, 6] },
-    { id: 'far', name: 'Far Reaches', grid: ['......HA...', '.MGFP......', 'HMGPHG..~~.', '.PHDMGF.~~~', 'PMFMPH..~~A', '.MFGFP...HM', '..HGF......', '......FM...'],
-      tokens: [11, 6, 6, 4, 5, 3, 4, 10, 11, 9, 12, 8, 3, 8, 2, 5, 9, 10, 2, 10, 10, 9, 6, 5, 6, 5, 4, 3, 11, 9, 4, 3, 11, 8, 8, 12] },
-    { id: 'mistway', name: 'Mistway', starts: 2, grid: ['.............', '.GGM.~~~.MHF.', '.MHPH.~~.PMHP', 'FGGP.~~~.FGFF', '.MFGF.~~.DMHP', '.GMP.~~~.HPD.', '.............'],
-      tokens: [8, 10, 6, 8, 12, 5, 11, 4, 3, 9, 3, 11, 4, 6, 5, 9, 10, 2, 10, 6, 3, 9, 3, 8, 4, 6, 11, 5, 10, 2, 12, 11, 9, 8],
-      fogPool: ['gold', 'gold', 'fields', 'pasture', 'forest', 'hills', 'mountains', 'mountains', 'pasture', 'forest', 'sea', 'sea', 'sea'] },
-    { id: 'sandbar', name: 'Sandbar Divide', grid: ['...........', '.PH.MG..HG.', '.HPFDFM..A.', 'PGGDHHF....', '.HFMDMP..M.', '.PG.FG..PA.', '...........'],
-      tokens: [8, 3, 8, 9, 3, 10, 2, 11, 4, 12, 11, 6, 10, 4, 9, 5, 6, 5, 6, 3, 10, 2, 12, 4, 9, 11, 5, 3, 5, 9] },
+    { id: 'great', name: 'Heading to New Shores', grid: ['...........', '.FGPHM.AG.P.', '.MHFGPF.M..H.', '.GPDMFH..~~~F.', '.HFPGMP.HG~..', '.PGFMG..M.A.', '...........'] },
+    { id: 'far', name: 'The Six Isles', starts: 3, grid: ['...........', '.FG..PM..HG.', '.HPM.GFH.MPF.', '..............', '.GMF.HPG.FHM.', '.PH..FG..MP.', '...........'] },
+    { id: 'mistway', name: 'Pirate Isles', grid: ['...........', '.FPGH..AM.F.', '.MFPGH....GP.', '.GHMFP.HA.....', '.PGFMH....MF.', '.HPGM..PF.H.', '...........'] },
+    { id: 'sandbar', name: 'Across the Desert', grid: ['...........', '.FPGHMG.AF..', '.MHFGPDF.M.H.', '.GPMFHDP...PG.', '.HFPMGDH.G...', '.PGHFMG.AM..', '...........'] },
   ],
 };
 TERRAIN.gold = { name: 'Gold Vein', res: null, gold: true };
@@ -418,12 +406,24 @@ function placeTokens(hexes, ids, rnd) {
   }
 }
 function presetVoyages(spec, preset, mapType, seed) {
-  const R = preset.grid.length, C = preset.grid[0].length;
-  const layout = { type: 'grid', R, C };
+  const lens = preset.grid.map(r => r.length);
+  const layout = lens.every(n => n === lens[0]) ? { type: 'grid', R: lens.length, C: lens[0] } : { type: 'rows', rows: lens };
   const g = buildGeometry(layout);
   const CH = { '.': 'sea', '~': 'fog', A: 'gold', ...LETTER };
   let t = 0;
-  g.hexes.forEach(h => { h.terrain = CH[preset.grid[h.row][h.col]]; h.island = -1; h.token = isLandT(h.terrain) && h.terrain !== 'desert' ? preset.tokens[t++] : null; });
+  g.hexes.forEach(h => { h.terrain = CH[preset.grid[h.row][h.col]]; h.island = -1; h.token = isLandT(h.terrain) && h.terrain !== 'desert' && preset.tokens ? preset.tokens[t++] : null; });
+  if (!preset.tokens) {
+    // deal number discs per game: 6s and 8s never touch, low numbers spread out
+    const ids = g.hexes.filter(h => isLandT(h.terrain) && h.terrain !== 'desert').map(h => h.id);
+    const trnd = makeRng(seed * 7919 + 17);
+    let best = null, bestSc = Infinity;
+    for (let i = 0; i < 12; i++) {
+      placeTokens(g.hexes, ids, trnd);
+      const sc = balanceScore(g);
+      if (sc < bestSc) { bestSc = sc; best = ids.map(id => g.hexes[id].token); }
+    }
+    ids.forEach((id, i) => { g.hexes[id].token = best[i]; });
+  }
   // islands = connected land; the biggest is home (island 0)
   const comps = [];
   for (const h of g.hexes) {
