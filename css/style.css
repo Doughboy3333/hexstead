@@ -979,3 +979,48 @@ body:has(#modal:not(.hidden)) .turnban { display: none; }
 .game.ref .resbar.tighter .wic { font-size: 14px; }
 .game.ref .resbar.tighter .rc .ct { font-size: 13px !important; }
 @media (orientation: landscape) { .game.ref .handcol.resbar.tighter { padding-right: calc(var(--sar) + 5.3 * var(--abw) + 22px) !important; padding-left: calc(var(--sal) + 2 * var(--barh) + 22px) !important; } }
+/* v5.1: shorter player panels, points in the name banner, stats in one row */
+.game.ref { --tph: clamp(40px, 12.5vh, 58px); }
+.game.ref .topbar .pchip.pp .pbody { display: flex !important; flex-direction: column; }
+.game.ref .topbar .pchip.pp .pn { display: flex !important; align-items: center; gap: 4px; padding: 0 2px 0 6px !important; height: 45%; min-height: 17px; }
+.game.ref .topbar .pchip.pp .pnm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game.ref .topbar .pchip.pp .vp2 { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; background: rgba(0,0,0,.42); border-radius: 4px; padding: 1px 5px 1px 6px; color: #fff; }
+.game.ref .topbar .pchip.pp .vp2 b { font: 900 clamp(13px, 4.4vh, 19px)/1 var(--serif); }
+.game.ref .topbar .pchip.pp .vp2 .tro { width: clamp(11px, 3.4vh, 15px); height: clamp(11px, 3.4vh, 15px); color: #f2c14e; }
+.game.ref .topbar .pchip.pp .pgrid { flex: 1 1 auto; display: flex !important; align-items: center; justify-content: space-between; gap: 2px 4px !important; padding: 0 6px !important; font-size: clamp(10px, 3.4vh, 14px) !important; }
+.game.ref .topbar .pchip.pp .av { width: var(--tph) !important; }
+/* v5.1: bottom buttons all the same size and sitting inside the bar; log flush with the left edge */
+@media (orientation: landscape) {
+  .game.ref { --barh: 46px; --bw: 58px; --bh: 40px; }
+  .game.ref .botleft, .game.ref .actions { bottom: calc(3px + var(--sab)) !important; align-items: center; gap: 4px; }
+  .game.ref .botleft .menub, .game.ref .botleft .helpb, .game.ref .actions .ab, .game.ref .actions .mainbtn .btn { width: var(--bw) !important; min-width: 0 !important; height: var(--bh) !important; margin: 0 !important; padding: 0 2px !important; border-radius: 9px !important; }
+  .game.ref .botleft .menub { font-size: 20px; }
+  .game.ref .actions .ab { gap: 0; }
+  .game.ref .actions .ab .bi img, .game.ref .actions .ab .bi svg { width: 22px; height: 22px; }
+  .game.ref .actions .ab .bi { font-size: 18px; }
+  .game.ref .actions .ab .al { font-size: 9px; }
+  .game.ref .actions .mainbtn .btn { font: 900 11.5px/1.05 var(--serif) !important; white-space: normal; letter-spacing: .3px; display: flex; align-items: center; justify-content: center; text-align: center; animation: none; }
+  .game.ref .handcol.resbar { padding: 0 calc(var(--sar) + 5 * (var(--bw) + 4px) + 14px) var(--sab) calc(var(--sal) + 2 * (var(--bw) + 4px) + 14px) !important; }
+  .game.ref .handcol.resbar:has(~ .actions .ab[data-act=sail]:not([hidden])) { padding-right: calc(var(--sar) + 6 * (var(--bw) + 4px) + 14px) !important; }
+  .game.ref .handcol.resbar.tighter { padding-left: calc(var(--sal) + 2 * (var(--bw) + 4px) + 3px) !important; padding-right: calc(var(--sar) + 5 * (var(--bw) + 4px) + 3px) !important; }
+  .game.ref .logdock { left: 0 !important; bottom: calc(var(--barh) + var(--sab) + 4px) !important; width: min(440px, calc(100% - 5 * (var(--bw) + 4px) - var(--sar) - 20px)) !important; }
+  .game.ref .logdock .logbox2 { border-radius: 0 10px 10px 0 !important; padding-left: calc(var(--sal) + 8px) !important; }
+  .game.ref .logdock .lprompt { border-radius: 0 9px 9px 0; padding-left: calc(var(--sal) + 10px); }
+  .game.ref .buildpop { bottom: calc(var(--barh) + var(--sab) + 6px) !important; }
+}
+@media (orientation: landscape) and (max-width: 760px) { .game.ref { --barh: 42px; --bw: 50px; --bh: 37px; } }
+@media (orientation: landscape) and (max-height: 340px) { .game.ref { --barh: 40px; --bw: 48px; --bh: 35px; } }
+.game.ref .supply { position: absolute; right: 0; top: calc(100% + 6px); }
+.sptray { display: flex; gap: 2px; background: rgba(20,22,26,.72); border-radius: 10px; padding: 2px 6px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.sptray .sp { display: inline-flex; align-items: center; gap: 1px; color: #fff; font: 800 12px/1 system-ui, sans-serif; }
+.sptray .sp + .sp { margin-left: 4px; }
+.sptray .spi { display: flex; }
+.sptray .spi svg, .sptray .spi img { width: 20px; height: 20px; }
+.sptray .sp.out { opacity: .5; }
+.sptray .sp.out b { color: #ff8a80; }
+@media (orientation: portrait) { .game.ref .supply { position: static; } }
+.pkrow { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.pkc { width: 58px; height: 74px; border-radius: 8px; border: 3px solid var(--rc); background: #fffaf0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0; cursor: pointer; }
+.pkc small { font: 700 10px/1 system-ui, sans-serif; color: #3a2a18; }
+.pkc.on { background: #ffe9a8; box-shadow: 0 0 0 3px #f2c14e, 0 0 10px #f2c14e; transform: translateY(-3px); }
+.pkc .wic { font-size: 24px; }

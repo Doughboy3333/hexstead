@@ -263,11 +263,8 @@ function defs() {
   ${texture() ? `<pattern id="p-tex" width="160" height="160" patternUnits="userSpaceOnUse"><image href="${texture()}" width="160" height="160"/></pattern>` : ''}
   <filter id="f-shadow" ${FR}><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-opacity=".5"/></filter>
   ${['l', 'd'].map(k => `<filter id="f-p${k}" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
-    <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="dil"/>
-    <feFlood flood-color="${k === 'l' ? '#fff3d2' : '#1a120a'}" flood-opacity="${k === 'l' ? '.85' : '.9'}"/><feComposite in2="dil" operator="in" result="ol"/>
-    <feGaussianBlur in="dil" stdDeviation="2.2" result="bl"/><feOffset in="bl" dx="2" dy="5" result="of"/>
-    <feFlood flood-color="#000" flood-opacity=".6"/><feComposite in2="of" operator="in" result="sh"/>
-    <feMerge><feMergeNode in="sh"/><feMergeNode in="ol"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`).join('')}
+    <feDropShadow dx="0" dy="0" stdDeviation="1.6" flood-color="${k === 'l' ? '#fff3d2' : '#1a120a'}" flood-opacity="1"/>
+    <feDropShadow dx="2" dy="4" stdDeviation="2.2" flood-color="#000" flood-opacity=".5"/></filter>`).join('')}
   <filter id="f-soft" ${FR}><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-opacity=".45"/></filter>
 </defs>`;
 }
@@ -366,11 +363,11 @@ function boardFrame(board, pad = FRAME_PAD) {
   return pts;
 }
 export function boardBounds(board) {
-  // Classic: frame the island itself and let the outer ring of sea run under the panels, like a real board filling the view.
-  if (!board.hexes.some(h => h.terrain === 'sea')) {
+  // Frame every hex, sea included (Classic gets its virtual sea ring), so no water row is cut off.
+  {
     const xs = [], ys = [];
-    for (const h of board.hexes) for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90)); xs.push(h.x * S + S * Math.cos(a)); ys.push(h.y * S + S * Math.sin(a)); }
-    const pad = 46, x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+    for (const h of [...board.hexes, ...seaHexes(board)]) for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90)); xs.push(h.x * S + S * Math.cos(a)); ys.push(h.y * S + S * Math.sin(a)); }
+    const pad = 14, x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
     return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
   }
   const pts = boardFrame(board, 26);

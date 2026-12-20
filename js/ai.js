@@ -6,7 +6,7 @@ import {
   LIGHT_STAGES, stormable,
   edgeCost, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf, HALL_WARE, legalWalls,
-  isTK, PROG, progTargets, knightCount, robberLocked, handSize, bankRatio, TK,
+  isTK, PROG, progTargets, sumAll, hasAll, knightCount, robberLocked, handSize, bankRatio, TK,
 } from './engine.js';
 
 const TIER = { easy: 1, medium: 2, hard: 3 };
@@ -260,6 +260,12 @@ function respondToOffer(state, pid) {
   const no = { type: 'respondTrade', id: o.id, accept: false };
   const fromVP = totalVP(state, o.from);
   if (tier >= 2 && fromVP >= state.options.vpToWin - (tier >= 3 ? 3 : 2)) return no;
+  if (isTK(state) && ['yarn', 'parchment', 'steel'].some(k => o.give[k] || o.get[k])) {
+    // commodity deals: take them when we can pay and the count is fair
+    if (!sumAll(state, o.give) || !sumAll(state, o.get) || !hasAll(state, p, o.get)) return no;
+    const fair = sumAll(state, o.give) >= sumAll(state, o.get);
+    return fair && rnd() < (tier === 1 ? 0.7 : 0.55) ? { type: 'respondTrade', id: o.id, accept: true } : no;
+  }
   const g = goal(state, pid);
   const need = g ? missing(p.res, COST[g]) : {};
   const sur = surplus(p, g);
@@ -615,6 +621,14 @@ function progMove(state, pid, tier, memo) {
 }
 function decidePick(state, pid) {
   const pk = state.pick, p = state.players[pid];
+  if (pk.kind === 'hand') {
+    const q = state.players[pk.target];
+    if (pk.card === 'snoop') { const pref = ['diviner', 'smith', 'warchief', 'rcorner', 'trader', 'mtrader']; const c = q.prog.slice().sort((a, b) => (pref.indexOf(b.type) - pref.indexOf(a.type)))[0]; return { type: 'pickTarget', take: [c.type] }; }
+    const pool = [];
+    for (const k of RES) for (let i = 0; i < q.res[k]; i++) pool.push(k);
+    for (const k of ['yarn', 'parchment', 'steel']) for (let i = 0; i < ((q.wares && q.wares[k]) || 0); i++) pool.unshift(k);
+    return { type: 'pickTarget', take: pool.slice(0, pk.n) };
+  }
   if (pk.card === 'trader') {
     const best = pk.targets.slice().sort((a, b) => PIPS(state.board.hexes[b].token) - PIPS(state.board.hexes[a].token))[0];
     return { type: 'pickTarget', id: best };

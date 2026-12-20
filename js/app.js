@@ -6,14 +6,14 @@ import {
   LIGHT_STAGES, stormable, clothVP,
   edgeCost, COST_BRIDGE, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, WARES, HALL_WARE, legalWalls, handLimit, WALL_MAX, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
-  isTK, TK, PROG, PROG_LIMIT, KNIGHT_NAMES, progTargets, knightCount, knightMoveTargets, canKnightAct, robberLocked, bankRatio, merchantSpots,
+  isTK, TK, PROG, hasAll, sumAll, PROG_LIMIT, KNIGHT_NAMES, progTargets, knightCount, knightMoveTargets, canKnightAct, robberLocked, bankRatio, merchantSpots,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
 import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl, colorId as colorIdOf } from './render.js';
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.0.0';
+const VERSION = '5.1.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -33,7 +33,7 @@ const S = {
   screen: 'home', role: null, // 'solo' | 'host' | 'client'
   me: 0, view: null, lobby: null, netStatus: '',
   ui: { mode: null, modal: null, md: {}, zoom: { k: 1, x: 0, y: 0 }, lastLog: -1, promptKey: '', rotateDismissed: LS.get('rotateOk', false) },
-  settings: { botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true), full: LS.get('full', true) },
+  settings: { botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true), full: LS.get('full', true), follow: LS.get('follow', true) },
 };
 FX.sound = S.settings.sound;
 const H = { state: null, lobby: null, net: null, conns: new Map(), botTimer: null }; // host side
@@ -77,7 +77,7 @@ function appResume() {
 
 const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay\b/g, 'Brick'));
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${resIcon(k, 20)}${n > 1 ? '×' + n : ''}</span>`;
-const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
+const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') + ['yarn', 'parchment', 'steel'].filter(k => r[k]).map(k => `<span class="chip wchip">${WARES[k].icon}${r[k] > 1 ? '×' + r[k] : ''}</span>`).join('') || '<i>nothing</i>';
 const EXPANSIONS = [
   { id: 'wardens', icon: '⚔️', name: 'Towns & Knights', pts: 3, desc: 'Knights hold off the raider ship. Towns make cloth, paper and coin for city improvements, metropolises and progress cards.' },
   { id: 'caravans', icon: '🐪', name: 'Rivers & Caravans', pts: 1, desc: 'Bridge a river for coins, spend coins at the bazaar, send camel caravans.' },
@@ -524,12 +524,22 @@ function computeTargets(v) {
   }
   return t;
 }
+// pieces still in your box, laid out on the table like a real game's supply
+function supplyHtml(v, pid, color) {
+  const q = v.players[pid]; if (!q) return '';
+  const it = (k, n, t) => `<span class="sp ${n ? '' : 'out'}" title="${t}: ${n} left"><span class="spi">${pieceIcon(k, color, 22)}</span><b>${n}</b></span>`;
+  const kn = isTK(v) ? (q.wardensLeft ?? 0) : null;
+  return `<div class="sptray" data-act="playerInfo" data-p="${pid}">${it('road', q.roadsLeft, 'Roads')}${v.options.voyages ? it('ship', q.shipsLeft, 'Ships') : ''}${it('village', q.villagesLeft, 'Villages')}${it('town', q.townsLeft, 'Towns')}${kn !== null ? it('warden', kn, 'Knights') : ''}</div>`;
+}
 function placeDice() {
   const d = document.getElementById('statusdice'), tb = document.getElementById('topbar'); if (!d || !tb) return;
   const cur = tb.querySelector('.pchip.cur') || tb.querySelector('.pchip');
   if (!cur || innerHeight > innerWidth) { d.style.left = ''; return; }
   const a = cur.getBoundingClientRect(), t = tb.getBoundingClientRect();
-  d.style.left = Math.max(2, a.left - t.left + 4) + 'px';
+  let left = Math.max(2, a.left - t.left + 4);
+  const sp = document.querySelector('#supply .sptray');
+  if (sp) { const r = sp.getBoundingClientRect(), dw = d.getBoundingClientRect().width || 110; if (left + dw > r.left - t.left - 6) left = Math.max(2, r.left - t.left - 6 - dw); }
+  d.style.left = left + 'px';
 }
 function statusText(v) {
   const me = S.me, cur = v.players[v.current];
@@ -542,7 +552,7 @@ function statusText(v) {
     case 'discard': return v.discard && me in v.discard ? [`Discard ${v.discard[me]} Cards`, ''] : ['Waiting on Discards…', Object.keys(v.discard || {}).map(pname).join(', ')];
     case 'gold': return v.goldPick && me in v.goldPick ? ['Gold! Pick Resources', ''] : ['Miners Are Choosing…', ''];
     case 'bandit': return mine ? [v.options.voyages ? 'Move the Bandit or Raider' : 'Move the Bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
-    case 'pick': return v.pick && v.pick.pid === me ? [v.pick.card === 'trader' ? 'Place the Trader' : v.pick.card === 'envoy' ? 'Pick an Open Road' : v.pick.card === 'scheme' ? 'Pick a Rival Knight' : v.pick.first === null ? 'Pick a Token to Move' : 'Pick the Token to Swap With', 'Tap a glowing spot.'] : [`${esc(cur.name)} is choosing…`, ''];
+    case 'pick': return v.pick && v.pick.pid === me ? [v.pick.kind === 'hand' ? 'Choose Cards to Take' : v.pick.card === 'trader' ? 'Place the Trader' : v.pick.card === 'envoy' ? 'Pick an Open Road' : v.pick.card === 'scheme' ? 'Pick a Rival Knight' : v.pick.first === null ? 'Pick a Token to Move' : 'Pick the Token to Swap With', 'Tap a glowing spot.'] : [`${esc(cur.name)} is choosing…`, ''];
     case 'roadwork': return mine ? [`Place ${v.roadBuilding} Free ${v.options.voyages ? 'Road/Ship' : 'Road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
     case 'main': return mine && S.ui.mode === 'kmove' ? ['Move Your Knight', 'Tap a glowing corner on your roads.'] : mine && v.players[me].freeKnight && isTK(v) ? ['Place Your Free Knight', 'Open Knights & Towns to place it.'] : mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
     case 'extra': return v.extra.queue[0] === me ? ['Extra Build Phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build phase'];
@@ -694,9 +704,9 @@ function renderGame() {
     const pts = q.id === me ? q.vpTotal : q.vp;
     return `<button class="pchip pp ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
       <span class="av">${av}</span>
-      <span class="pbody"><span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</span>
+      <span class="pbody"><span class="pn"><span class="pnm">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</span><span class="vp2"><b>${pts}</b>${ICO_TROPHY}</span></span>
         <span class="pgrid">${isTK(v) ? `<i title="Active knight strength">${ICO_SWORD}${defenseOf(v, q.id)}</i>` : `<i title="Militia played">${ICO_SWORD}${q.knights || 0}</i>`}<i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Cards in hand">${ICO_CARDS}${q.resCount}</i><i title="${isTK(v) ? 'Progress cards' : 'Fortune cards'}">${ICO_FORT}${isTK(v) ? q.progCount || 0 : q.devCount || 0}</i></span>
-        <span class="vp"><b>${pts}</b>${ICO_TROPHY}</span></span>
+</span>
     </button>`;
   }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costDock(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
@@ -705,10 +715,10 @@ function renderGame() {
       : `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b class="two">Fortune Card</b><span class="cst">${costDock(costOf(v, me, 'card'))}</span></span></button>`,
     v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon(hasArt('btn_realm') ? 'realm' : 'warden', p.color, 30)}</span><span class="bl"><b>${isTK(v) ? 'Knights &amp; Towns' : 'Realm'}</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
   let main;
-  if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
+  if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲<br>Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
-  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
+  else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>End<br>Turn ▸</button>`;
   const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) + (isTK(v) ? eventDie(v.event) : '') : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
@@ -718,7 +728,7 @@ function renderGame() {
     $app.innerHTML = `<div class="game ref">
       <div class="boardwrap" id="boardwrap"><div id="zoomer"></div>
         <div id="confirm"></div><div id="banner"></div></div>
-      <div class="topbar" id="topbar"><div class="players" id="players"></div><div class="dice" id="statusdice"></div><div class="raidbox" id="raidbox"></div></div>
+      <div class="topbar" id="topbar"><div class="players" id="players"></div><div class="dice" id="statusdice"></div><div class="raidbox" id="raidbox"></div><div class="supply" id="supply"></div></div>
       <div class="topstrip" id="topstrip"></div>
       <div class="botleft" id="botleft"><button class="btn tiny alt menub" data-act="menu" aria-label="Menu">☰</button><button class="btn tiny alt menub helpb" data-act="rules" aria-label="How to Play">i</button></div>
       <div class="handcol resbar" id="handcol"></div>
@@ -743,6 +753,7 @@ function renderGame() {
   { // reference template: dice sit under the active player's panel; raider counters under the panels on the left
     const rb = document.getElementById('raidbox');
     rb.innerHTML = v.options.wardens ? `<button class="rbx ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm"><span class="rtrack">${Array.from({ length: RAID_LEN }, (_, i) => `<i class="${i < v.raid.pos ? 'on' : ''}"></i>`).join('')}<em>${hasArt('sea_raider') ? AIMG('sea_raider', 'rsimg') : '🏴‍☠️'}</em></span><span class="rrow"><b class="hx">${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b>Active knights</span><span class="rrow"><b class="hx r">${raidStrength(v)}</b>Raider strength</span></button>` : '';
+    document.getElementById('supply').innerHTML = supplyHtml(v, me, p.color);
     placeDice(); }
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}" title="${RES_INFO[k].name}"><div class="ct">${p.res[k]}</div><div class="ic">${resIcon(k, 24)}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f" title="Coins"><div class="ct">${p.coins}</div><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="nm">Coins</div></div>` : '')
@@ -766,6 +777,7 @@ function renderGame() {
   // after the app was in the background (or a big catch-up burst), skip the backlog of animations
   const quietCatchup = firstLoad || document.hidden || S.ui.resumedAt && Date.now() - S.ui.resumedAt < 1200 || newEntries.filter(e => e.kind === 'roll').length > 1;
   const fresh = quietCatchup ? null : playEvents(v, newEntries);
+  if (!quietCatchup && newEntries.length) setTimeout(() => followAction(v, newEntries), 30);
   wrap.innerHTML = renderBoard(v, {
     ...targets, fit: boardFit(), landscape: window.innerWidth > window.innerHeight, fresh: fresh || undefined, pending: ui.pending, myColor: p.color,
     hotHexes: v.dice && !ui.rolling ? new Set(v.board.hexes.filter(h => h.token === v.dice[0] + v.dice[1] && h.id !== v.bandit).map(h => h.id)) : null,
@@ -801,11 +813,11 @@ function boardFit() {
   if (!bw) return null;
   const R0 = bw.getBoundingClientRect(), W = bw.clientWidth, H = bw.clientHeight;
   const box = id => { const e = document.getElementById(id); return e && e.offsetParent ? e.getBoundingClientRect() : null; };
-  const pl = box('topbar'), top = box('topstrip'), bar = box('handcol'), act = box('side');
-  // The board fills the table between the player panels and the bottom bar, like a real board seen from above.
-  // The outer ring of sea may tuck under the panels; the land never does.
-  const T = (pl ? pl.bottom : 0) - R0.top + 2;
-  const lowest = Math.min(bar ? bar.top + bar.height * 0.4 : R0.bottom, act && H > W ? act.top : R0.bottom);
+  const pl = box('topbar'), bar = box('handcol'), act = box('side'), lg = box('logdock');
+  // The board fills the table between the player panels and the bottom bar, with a strip of table showing
+  // below it so the last row of sea is never hidden under the log, the buttons or the bar.
+  const T = (pl ? pl.bottom : 0) - R0.top + 4;
+  const lowest = Math.min(bar ? bar.top : R0.bottom, lg ? lg.top : R0.bottom, act ? act.top : R0.bottom) - 6;
   return { W, H, L: 4, R: 4, T, B: Math.max(4, R0.bottom - lowest) };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
@@ -818,18 +830,75 @@ function previewZoom() {
     const svg = document.querySelector('#zoomer svg');
     if (!svg || !committed) return applyZoom();
     const z = S.ui.zoom, r = z.k / committed.k;
+    // once the view drifts past the painted margin (or the zoom changes a lot), repaint at the new view mid-gesture
+    // so a long pan never shows unpainted table; throttled so pinching stays smooth
+    const dx = Math.abs(z.x - r * committed.x), dy = Math.abs(z.y - r * committed.y);
+    const lim = committed.m * 0.6;
+    const drift = (committed.m === 0 && r > 1.08) || r > 1.7 || r < 0.6 || (committed.m > 0 && (dx > lim * committed.W || dy > lim * committed.H));
+    if (drift && Date.now() - (S.ui.lastRecommit || 0) > 220) {
+      S.ui.lastRecommit = Date.now();
+      applyZoom();
+      const zw = document.getElementById('zoomer');
+      committed = { ...S.ui.zoom, m: S.ui.overscan || 0, W: zw ? zw.clientWidth : 0, H: zw ? zw.clientHeight : 0 };
+      svg.style.willChange = 'transform';
+      return;
+    }
     // the svg is drawn bigger than the screen (overscan) so panning shows board that is already painted
     const ox = -committed.m * committed.W, oy = -committed.m * committed.H;
     svg.style.transformOrigin = '0 0';
     svg.style.transform = `translate3d(${(z.x - r * committed.x + ox * (r - 1)).toFixed(2)}px, ${(z.y - r * committed.y + oy * (r - 1)).toFixed(2)}px, 0) scale(${r.toFixed(4)})`;
   });
 }
-function gestureStart() { if (!S.ui.gesturing) { S.ui.gesturing = true; const zw = document.getElementById('zoomer'); committed = { ...S.ui.zoom, m: S.ui.overscan || 0, W: zw ? zw.clientWidth : 0, H: zw ? zw.clientHeight : 0 }; const svg = document.querySelector('#zoomer svg'); if (svg) svg.style.willChange = 'transform'; } }
+function gestureStart() { S.ui.userZoomAt = Date.now(); if (!S.ui.gesturing) { S.ui.gesturing = true; const zw = document.getElementById('zoomer'); committed = { ...S.ui.zoom, m: S.ui.overscan || 0, W: zw ? zw.clientWidth : 0, H: zw ? zw.clientHeight : 0 }; const svg = document.querySelector('#zoomer svg'); if (svg) svg.style.willChange = 'transform'; } }
 function gestureEnd() {
   if (!S.ui.gesturing) return;
   S.ui.gesturing = false; committed = null;
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   if (S.ui.renderPending) { S.ui.renderPending = false; renderGame(); } else applyZoom();
+}
+// Camera follows what other players do on the board, then returns to the whole board on your turn.
+let camAnim = 0;
+function animateZoom(to, ms = 480) {
+  cancelAnimationFrame(camAnim);
+  const from = { ...S.ui.zoom }, t0 = performance.now();
+  const step = t => {
+    if (S.ui.gesturing) return;
+    const a = Math.min(1, (t - t0) / ms), e = a < .5 ? 2 * a * a : 1 - Math.pow(-2 * a + 2, 2) / 2;
+    S.ui.zoom = { k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+    if (a >= 1) { S.ui.zoom = { ...to }; applyZoom(); return; }
+    const svg = document.querySelector('#zoomer svg');
+    if (!committed && svg) { const zw = document.getElementById('zoomer'); committed = { ...from, m: S.ui.overscan || 0, W: zw.clientWidth, H: zw.clientHeight }; S.ui.camCommit = true; }
+    previewZoom();
+    camAnim = requestAnimationFrame(step);
+  };
+  camAnim = requestAnimationFrame(t => { step(t); });
+  setTimeout(() => { if (S.ui.camCommit && !S.ui.gesturing) { S.ui.camCommit = false; committed = null; applyZoom(); } }, ms + 60);
+}
+function followAction(v, entries) {
+  if (!S.settings.follow || S.ui.gesturing || S.screen !== 'game' || !document.getElementById('zoomer')) return;
+  const me = S.me;
+  if (entries.some(e => e.kind === 'turn' && e.pid === me) || (v.phase === 'setup' && v.current === me)) {
+    if (S.ui.followed) { S.ui.followed = false; animateZoom({ k: 1, x: 0, y: 0 }); }
+    return;
+  }
+  if (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000) return;
+  const e = [...entries].reverse().find(x => (x.pid !== undefined ? x.pid !== me : x.to !== undefined ? x.to !== me : x.kind === 'bandit') && (x.v !== undefined || x.e !== undefined || x.hex !== undefined));
+  if (!e) return;
+  const B = v.board, hs = e.v !== undefined ? B.vertices[e.v].hexes : e.e !== undefined ? B.edges[e.e].hexes : [e.hex];
+  const pts = hs.map(h => hexCenterOnScreen(h)).filter(Boolean);
+  if (!pts.length) return;
+  const zw = document.getElementById('zoomer'), R = zw.getBoundingClientRect(), z = S.ui.zoom;
+  const px = pts.reduce((a, p) => a + p.x, 0) / pts.length - R.left, py = pts.reduce((a, p) => a + p.y, 0) / pts.length - R.top;
+  const p0x = (px - z.x) / z.k, p0y = (py - z.y) / z.k, K = 1.7, W = zw.clientWidth, H = zw.clientHeight;
+  const to = { k: K, x: Math.min(0, Math.max(W - W * K, W / 2 - p0x * K)), y: Math.min(0, Math.max(H - H * K, H / 2 - p0y * K)) };
+  S.ui.followed = true;
+  animateZoom(to);
+  // after a short look, pull back out so the whole board is visible again
+  clearTimeout(S.ui.followBack);
+  S.ui.followBack = setTimeout(() => {
+    if (!S.ui.followed || S.ui.gesturing || (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000)) return;
+    S.ui.followed = false; animateZoom({ k: 1, x: 0, y: 0 });
+  }, 1800);
 }
 function applyZoom() {
   const z = S.ui.zoom, svg = document.querySelector('#zoomer svg');
@@ -1053,6 +1122,7 @@ function forcedModal(v) {
   if (v.phase === 'over') return S.ui.overHidden ? null : 'over';
   if (v.phase === 'discard' && v.discard && S.me in v.discard) return 'discard';
   if (v.phase === 'gold' && v.goldPick && S.me in v.goldPick) return 'gold';
+  if (v.phase === 'pick' && v.pick && v.pick.kind === 'hand' && v.pick.pid === S.me) return 'peek';
   if (isTK(v) && v.players[S.me] && v.players[S.me].trim) return 'cards';
   const o = v.offer;
   if (o && o.from !== S.me && (!o.to || o.to.includes(S.me)) && !(S.me in o.responses) && S.ui.dismissedOffer !== o.id) return 'incoming';
@@ -1163,6 +1233,23 @@ function tkCards(v) {
     <div class="row" style="margin-top:8px"><span class="muted grow">Left: ${left}</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
 }
 const MODALS = {
+  peek(v) {
+    const pk = v.pick, q = v.players[pk.target], md = S.ui.md;
+    if (md.peekId !== pk.target + ':' + pk.card) { md.peekId = pk.target + ':' + pk.card; md.take = []; }
+    const take = md.take;
+    const head = `<h3>${PROG[pk.card].name}: ${esc(q.name)}'s ${pk.card === 'snoop' ? 'Progress Cards' : 'Hand'}</h3><p class="muted">Tap ${pk.n === 1 ? 'the card' : pk.n + ' cards'} you want to take.</p>`;
+    let cards = '';
+    if (pk.card === 'snoop') cards = (q.prog || []).map((c, i) => `<button class="btn small ${take.includes(i) ? 'gold' : 'alt'}" data-act="peekTake" data-i="${i}">${PROG[c.type].name}</button>`).join('');
+    else {
+      const list = [];
+      for (const k of RES) for (let i = 0; i < (q.res ? q.res[k] : 0); i++) list.push(k);
+      for (const k of WARE_KEYS) for (let i = 0; i < (q.wares ? q.wares[k] || 0 : 0); i++) list.push(k);
+      md.list = list;
+      cards = list.map((k, i) => `<button class="pkc ${take.includes(i) ? 'on' : ''}" data-act="peekTake" data-i="${i}" style="--rc:${RES.includes(k) ? RES_INFO[k].color : TK[WARES[k].hall].color}">${RES.includes(k) ? resIcon(k, 26) : `<span class="wic">${WARES[k].icon}</span>`}<small>${RES.includes(k) ? RES_INFO[k].name : WARES[k].name}</small></button>`).join('');
+    }
+    return `${head}<div class="pkrow">${cards || '<i>No cards.</i>'}</div>
+      <div class="row" style="margin-top:10px"><span class="grow">${take.length} / ${pk.n}</span><button class="btn green" data-act="peekGo" ${take.length === pk.n ? '' : 'disabled'}>Take</button></div>`;
+  },
   over(v) {
     const ranked = v.players.slice().sort((a, b) => (b.vpTotal ?? b.vp) - (a.vpTotal ?? a.vp));
     const hist = Object.entries(v.rollHist || {}).sort((a, b) => a[0] - b[0]).map(([k, c]) => `${k}:${c}`).join(' · ');
@@ -1187,7 +1274,7 @@ const MODALS = {
   incoming(v) {
     const o = v.offer, p = v.players[S.me];
     const c = S.ui.counter && S.ui.counter.id === o.id ? S.ui.counter : null;
-    const openGive = !sumRes(o.give), openGet = !sumRes(o.get);
+    const openGive = !sumAll(v, o.give), openGet = !sumAll(v, o.get);
     const who = esc(v.players[o.from].name);
     if (c) {
       // build a response: c.give = what they give me, c.get = what I give them
@@ -1196,7 +1283,7 @@ const MODALS = {
         <div class="muted" style="margin-top:6px">You give</div><div class="stepgrid">${RES.map(k => stepper(k, c.get[k] || 0, p.res[k], 'cGet', `<div class="have">have ${p.res[k]}</div>`)).join('')}</div>
         <div class="row" style="margin-top:10px"><button class="btn green" data-act="counterGo" ${sumRes(c.give) && sumRes(c.get) && hasRes(p.res, c.get) ? '' : 'disabled'}>Send</button><button class="btn alt small" data-act="counterBack">Back</button><span class="grow"></span><button class="btn small" data-act="respond" data-a="0">Decline</button></div>`;
     }
-    const canPay = !openGet && hasRes(p.res, o.get);
+    const canPay = !openGet && hasAll(v, p, o.get);
     return `<h3>${who} Wants to Trade</h3>
       <div class="offerline">You get: ${openGive ? '<i>you name it</i>' : resList(o.give)}</div>
       <div class="offerline">You give: ${openGet ? '<i>you name it</i>' : resList(o.get)}</div>
@@ -1204,7 +1291,7 @@ const MODALS = {
   },
   viewOffer(v) {
     const o = v.offer;
-    return `<h3>${esc(v.players[o.from].name)}'s Offer</h3><div class="offerline">Gives: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'}</div><div class="offerline">Wants: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
+    return `<h3>${esc(v.players[o.from].name)}'s Offer</h3><div class="offerline">Gives: ${sumAll(v, o.give) ? resList(o.give) : '<i>open</i>'}</div><div class="offerline">Wants: ${sumAll(v, o.get) ? resList(o.get) : '<i>open</i>'}</div>
       ${Object.entries(o.responses).map(([pid, r]) => `<div>${pname(+pid)}: ${r.a === 'yes' ? '✅ ' + (r.counter ? 'counter-offer' : 'accepted') : '❌ declined'}</div>`).join('')}
       <button class="btn alt small" data-act="closeModal">Close</button>`;
   },
@@ -1212,8 +1299,8 @@ const MODALS = {
     const o = v.offer;
     const p = v.players[S.me];
     const others = v.players.filter(q => q.id !== S.me && (!o.to || o.to.includes(q.id)));
-    return `<h3>Your Offer</h3><div class="offerline">You give: ${sumRes(o.give) ? resList(o.give) : '<i>open</i>'} · You get: ${sumRes(o.get) ? resList(o.get) : '<i>open</i>'}</div>
-      ${others.map(q => { const r = o.responses[q.id]; return `<div class="resp"><span class="sw" style="display:inline-block;width:16px;height:16px;border-radius:50%;background:${q.color}"></span><span class="grow">${esc(q.name)}${r && r.a === 'yes' && r.counter ? `: you give ${resList(r.give)} for ${resList(r.get)}` : ''}</span>${r && r.a === 'yes' ? `<button class="btn green small" data-act="confirmTrade" data-w="${q.id}" ${hasRes(p.res, r.give) ? '' : 'disabled'}>${r.counter ? 'Accept' : 'Trade'}</button>` : r ? '<span>❌</span>' : '<span class="muted">thinking…</span>'}</div>`; }).join('')}
+    return `<h3>Your Offer</h3><div class="offerline">You give: ${sumAll(v, o.give) ? resList(o.give) : '<i>open</i>'} · You get: ${sumAll(v, o.get) ? resList(o.get) : '<i>open</i>'}</div>
+      ${others.map(q => { const r = o.responses[q.id]; return `<div class="resp"><span class="sw" style="display:inline-block;width:16px;height:16px;border-radius:50%;background:${q.color}"></span><span class="grow">${esc(q.name)}${r && r.a === 'yes' && r.counter ? `: you give ${resList(r.give)} for ${resList(r.get)}` : ''}</span>${r && r.a === 'yes' ? `<button class="btn green small" data-act="confirmTrade" data-w="${q.id}" ${hasAll(v, p, r.give) ? '' : 'disabled'}>${r.counter ? 'Accept' : 'Trade'}</button>` : r ? '<span>❌</span>' : '<span class="muted">thinking…</span>'}</div>`; }).join('')}
       <div class="row" style="margin-top:8px"><button class="btn alt" data-act="cancelOffer">Cancel Offer</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Hide</button></div>`;
   },
   trade(v) {
@@ -1235,10 +1322,11 @@ const MODALS = {
         <div class="tprow"><span class="tplab">Get</span>${BK.map(k => `<div class="tpcol">${slot(k, md.bget === k ? 1 : 0, '')}${card(k, bk(k), 'bget', md.bgive === k || (RES.includes(k) && v.bank[k] < 1))}</div>`).join('')}</div>`;
       ok = md.bgive && md.bget && md.bgive !== md.bget && hv(md.bgive) >= ratios[md.bgive]; okAct = 'bankGo';
     } else {
-      const g = sumRes(md.give), w = sumRes(md.get);
+      const PK = isTK(v) ? [...RES, ...WARE_KEYS] : RES, hv2 = k => RES.includes(k) ? p.res[k] : (p.wares[k] || 0);
+      const g = sumAll(v, md.give), w = sumAll(v, md.get);
       hint = g && w ? 'Offer goes to everyone. The first to accept trades with you.' : w ? 'Leave Give empty and they will name a price.' : g ? 'Leave Get empty and they will say what they would give.' : 'Top row: tap your cards to give. Bottom row: tap the cards you want.';
-      rows = `<div class="tprow"><span class="tplab">Give</span>${RES.map(k => `<div class="tpcol">${card(k, p.res[k], 'tgAdd', !p.res[k] || (md.give[k] || 0) >= p.res[k])}${slot(k, md.give[k] || 0, 'tgSub')}</div>`).join('')}</div>
-        <div class="tprow"><span class="tplab">Get</span>${RES.map(k => `<div class="tpcol">${slot(k, md.get[k] || 0, 'tkSub')}${card(k, md.get[k] || 0, 'tkAdd', (md.get[k] || 0) >= 9)}</div>`).join('')}</div>`;
+      rows = `<div class="tprow"><span class="tplab">Give</span>${PK.map(k => `<div class="tpcol">${card(k, hv2(k), 'tgAdd', !hv2(k) || (md.give[k] || 0) >= hv2(k))}${slot(k, md.give[k] || 0, 'tgSub')}</div>`).join('')}</div>
+        <div class="tprow"><span class="tplab">Get</span>${PK.map(k => `<div class="tpcol">${slot(k, md.get[k] || 0, 'tkSub')}${card(k, md.get[k] || 0, 'tkAdd', (md.get[k] || 0) >= 9)}</div>`).join('')}</div>`;
       ok = g || w; okAct = 'offerGo';
     }
     return `<div class="tpanel"><div class="tpmain">${tabs}<div class="tphint">${hint}</div>${rows}</div>
@@ -1296,6 +1384,7 @@ const MODALS = {
     add('🂠', 'Resource cards in hand', q.resCount);
     if (!isTK(v)) { add('📜', 'Fortune cards (hidden)', q.devCount); add('⚔️', 'Militia played', q.knights); }
     add('🛣️', 'Longest road length', q.longest || 0);
+    add('📦', 'Pieces left (roads · villages · towns' + (v.options.voyages ? ' · ships' : '') + (isTK(v) ? ' · knights' : '') + ')', [q.roadsLeft, q.villagesLeft, q.townsLeft, ...(v.options.voyages ? [q.shipsLeft] : []), ...(isTK(v) ? [q.wardensLeft] : [])].join(' · '));
     if (v.longestRoad === q.id) add('🏅', 'Longest Highway', '+2 pts');
     if (v.largestArmy === q.id) add('🏅', 'Largest Militia', '+2 pts');
     if (q.charters && q.charters.length) add('🏴', 'New isles settled', `+${q.charters.length} pts`);
@@ -1366,6 +1455,7 @@ const MODALS = {
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
       ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full Screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
+      <div class="row" style="margin-bottom:8px"><span class="grow">Follow Other Players' Moves</span><div class="seg"><button class="${S.settings.follow ? 'on' : ''}" data-act="setFollow" data-v="1">On</button><button class="${S.settings.follow ? '' : 'on'}" data-act="setFollow" data-v="0">Off</button></div></div>
       ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer Speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
       <div class="row" style="margin-bottom:8px"><span class="grow">Bank</span>${RES.map(k => `${resIcon(k, 20)}${v.bank[k]}`).join(' ')}</div>
       <div class="row">
@@ -1512,6 +1602,8 @@ const ACT = {
   tradeTab: el => { S.ui.md.tab = el.dataset.t; renderModal(); },
   kMove: el => { S.ui.modal = null; S.ui.mode = 'kmove'; S.ui.kFrom = +el.dataset.at; renderModal(); renderGame(); },
   ppOpen: el => { S.ui.md = { pp: el.dataset.c }; const C = PROG[el.dataset.c]; if (!C.need || ['merchant', 'bandit', 'edge', 'knight', 'hex2'].includes(C.need)) { S.ui.modal = null; S.ui.md = {}; renderModal(); return send({ type: 'playProg', card: el.dataset.c }); } renderModal(); },
+  peekTake: el => { const md = S.ui.md, i = +el.dataset.i, n = S.view.pick.n; const at = md.take.indexOf(i); if (at >= 0) md.take.splice(at, 1); else { if (md.take.length >= n) md.take.shift(); md.take.push(i); } renderModal(); },
+  peekGo: () => { const v = S.view, md = S.ui.md, pk = v.pick; const take = pk.card === 'snoop' ? md.take.map(i => v.players[pk.target].prog[i].type) : md.take.map(i => md.list[i]); S.ui.md = {}; send({ type: 'pickTarget', take }); },
   ppPick: el => { S.ui.md.k = el.dataset.k; renderModal(); },
   ppTarget: el => { S.ui.md.t = +el.dataset.t; renderModal(); },
   ppDie: el => { const d = S.ui.md.dice, i = +el.dataset.i; d[i] = Math.min(6, Math.max(1, d[i] + +el.dataset.d)); renderModal(); },
@@ -1519,7 +1611,7 @@ const ACT = {
   ppGo: el => { const card = S.ui.md.pp, args = JSON.parse(el.dataset.args || '{}'); S.ui.modal = null; S.ui.md = {}; renderModal(); send({ type: 'playProg', card, ...args }); },
   trimGo: el => { send({ type: 'trimProg', card: el.dataset.c }); setTimeout(renderModal, 60); },
   cancelPick: () => send({ type: 'cancelPick' }),
-  tgAdd: el => { const md = S.ui.md, k = el.dataset.k; const have = S.view.players[S.me].res[k]; md.give[k] = Math.min(have, (md.give[k] || 0) + 1); md.get[k] = 0; sfx('card'); renderModal(); },
+  tgAdd: el => { const md = S.ui.md, k = el.dataset.k; const pp = S.view.players[S.me]; const have = RES.includes(k) ? pp.res[k] : (pp.wares[k] || 0); md.give[k] = Math.min(have, (md.give[k] || 0) + 1); md.get[k] = 0; sfx('card'); renderModal(); },
   tgSub: el => { const md = S.ui.md, k = el.dataset.k; md.give[k] = Math.max(0, (md.give[k] || 0) - 1); renderModal(); },
   tkAdd: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.min(9, (md.get[k] || 0) + 1); md.give[k] = 0; sfx('card'); renderModal(); },
   tkSub: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.max(0, (md.get[k] || 0) - 1); renderModal(); },
@@ -1546,6 +1638,7 @@ const ACT = {
   cardGo: () => { const { pick, sel } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'playCard', card: pick, res: sel[0], res2: sel[1] }); },
   full: el => { S.settings.full = el.dataset.v === '1'; LS.set('full', S.settings.full); if (S.settings.full) goFull(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); renderModal(); },
   sound: el => { S.settings.sound = FX.sound = el.dataset.v === '1'; LS.set('sound', S.settings.sound); renderModal(); },
+  setFollow: el => { S.settings.follow = el.dataset.v === '1'; LS.set('follow', S.settings.follow); renderModal(); },
   botSpeed: el => { S.settings.botSpeed = el.dataset.v; LS.set('botSpeed', el.dataset.v); renderModal(); },
   dismissRotate: () => { S.ui.rotateDismissed = true; LS.set('rotateOk', true); checkRotate(); },
 };

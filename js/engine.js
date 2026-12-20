@@ -606,6 +606,11 @@ export const PROG_LIMIT = 4;
 const WK = ['yarn', 'parchment', 'steel'];
 export const isTK = state => !!(state.options && state.options.wardens);
 export const handSize = (state, p) => sumRes(p.res) + (isTK(state) && p.wares ? WK.reduce((s, k) => s + (p.wares[k] || 0), 0) : 0);
+export const tradeKeys = state => isTK(state) ? [...RES, ...WK] : RES;
+export const sumAll = (state, r) => tradeKeys(state).reduce((a, k) => a + ((r && r[k]) || 0), 0);
+export const hasAll = (state, p, r) => tradeKeys(state).every(k => (RES.includes(k) ? p.res[k] : ((p.wares && p.wares[k]) || 0)) >= ((r && r[k]) || 0));
+const cleanAll = (state, r) => { const o = {}; if (r) for (const k of tradeKeys(state)) if (r[k] > 0) o[k] = r[k] | 0; return o; };
+export const fmtAll = (state, r) => tradeKeys(state).filter(k => r[k]).map(k => `${r[k]} ${RES.includes(k) ? k : WARES[k].name.toLowerCase()}`).join(' + ') || 'nothing';
 export const robberLocked = state => isTK(state) && !(state.raid && state.raid.count);
 function makeProgDecks(rnd) {
   const d = { market: [], guard: [], scholar: [] };
@@ -759,7 +764,7 @@ export function progTargets(state, pid, card) {
   const p = state.players[pid];
   if (card === 'mtrader' || card === 'feast') return state.players.filter(q => q.id !== pid && visibleVP(state, q.id) > visibleVP(state, pid)).map(q => q.id);
   if (card === 'turncoat') return state.players.filter(q => q.id !== pid && Object.values(state.wardens).some(w => w.owner === q.id)).map(q => q.id);
-  if (card === 'snoop') return state.players.filter(q => q.id !== pid && q.prog.length).map(q => q.id);
+  if (card === 'snoop') return state.players.filter(q => q.id !== pid && (q.prog ? q.prog.length : q.progCount)).map(q => q.id);
   if (card === 'scheme') return Object.entries(state.wardens).filter(([v, w]) => w.owner !== pid && state.board.vertices[v].edges.some(e => state.roads[e] === pid)).map(([v]) => +v);
   if (card === 'envoy') return openRoads(state);
   if (card === 'trader') return merchantSpots(state, pid);
@@ -808,10 +813,15 @@ const ACTIONS = {
         for (const q of opp) { const w = WK.filter(k => q.wares[k] > 0).sort((a, b) => q.wares[b] - q.wares[a])[0]; const r = RES.filter(k => p.res[k] > 0).sort((a, b) => p.res[b] - p.res[a])[0]; if (!w || !r) continue; q.wares[w]--; p.wares[w]++; p.res[r]--; q.res[r]++; n++; }
         void give; return done(`${n} swap${n === 1 ? '' : 's'}`);
       }
-      case 'mtrader': {
-        if (!progTargets(state, pid, card).includes(target)) return err('Pick a player with more points');
-        const q = state.players[target]; let n = 0; for (let i = 0; i < 2; i++) if (takeRandomCard(state, q, p)) n++;
-        return done(`takes ${n} card${n === 1 ? '' : 's'} from ${q.name}`);
+      case 'mtrader': case 'snoop': {
+        if (!progTargets(state, pid, card).includes(target)) return err(card === 'snoop' ? 'Pick a player with progress cards' : 'Pick a player with more points');
+        const q = state.players[target];
+        if (card === 'mtrader' && !handSize(state, q)) return done(`${q.name} has no cards`);
+        p.prog.splice(idx, 1); state.prog[C.track].unshift(card);
+        log(state, `${p.name} plays ${C.name} on ${q.name}.`, { kind: 'card', pid });
+        state.pick = { pid, card, kind: 'hand', target, n: card === 'snoop' ? 1 : Math.min(2, handSize(state, q)), targets: [] };
+        state.phase = 'pick';
+        return ok();
       }
       case 'tfleet': {
         if (!RES.includes(res) && !WK.includes(res)) return err('Pick a resource or commodity');
@@ -842,14 +852,6 @@ const ACTIONS = {
         let rank = w.rank; while (rank > 0 && knightCount(state, pid, rank) >= 2) rank--;
         if (rank > 0 && p.wardensLeft && legalWardenSpots(state, pid).length) p.freeKnight = rank;
         return done(`${state.players[target].name} loses a ${KNIGHT_NAMES[w.rank].toLowerCase()}${p.freeKnight ? '; place yours' : ''}`);
-      }
-      case 'snoop': {
-        if (!progTargets(state, pid, card).includes(target)) return err('Pick a player with progress cards');
-        const q = state.players[target], i = Math.floor(rand(state) * q.prog.length);
-        const [c] = q.prog.splice(i, 1); p.prog.push(c);
-        const r = done(`takes a card from ${q.name}`, { secretCard: PROG[c.type].name });
-        if (p.prog.length > PROG_LIMIT) { if (p.kind === 'bot') { const [x] = p.prog.splice(0, 1); state.prog[PROG[x.type].track].unshift(x.type); } else p.trim = true; }
-        return r;
       }
       case 'warchief': { let n = 0; for (const w of Object.values(state.wardens)) if (w.owner === pid && !w.active) { w.active = true; w.actTurn = state.turn; n++; } return done(`${n} knight${n === 1 ? '' : 's'} activated`); }
       case 'wrecker': {
@@ -894,9 +896,26 @@ const ACTIONS = {
     }
     return err('Unknown card');
   },
-  pickTarget(state, pid, { id }) {
+  pickTarget(state, pid, { id, take }) {
     const pk = state.pick;
     if (state.phase !== 'pick' || !pk || pk.pid !== pid) return err('Not now');
+    if (pk.kind === 'hand') {
+      const q = state.players[pk.target], picks = Array.isArray(take) ? take : [];
+      const p0 = state.players[pid];
+      if (pk.card === 'snoop') {
+        const i = q.prog.findIndex(c => c.type === picks[0]); if (i < 0) return err('Pick one of their cards');
+        const [c] = q.prog.splice(i, 1); p0.prog.push(c);
+        if (p0.prog.length > PROG_LIMIT) { if (p0.kind === 'bot') { const [x] = p0.prog.splice(0, 1); state.prog[PROG[x.type].track].unshift(x.type); } else p0.trim = true; }
+        log(state, `${p0.name} takes a progress card from ${q.name}.`, { kind: 'card', pid, secretCard: PROG[c.type].name });
+      } else {
+        if (picks.length !== pk.n) return err(`Pick ${pk.n} card${pk.n > 1 ? 's' : ''}`);
+        const need = {}; for (const k of picks) need[k] = (need[k] || 0) + 1;
+        if (!hasAll(state, q, need) || Object.keys(need).some(k => !tradeKeys(state).includes(k))) return err('They don\'t have those');
+        for (const k of picks) { if (RES.includes(k)) { q.res[k]--; p0.res[k]++; } else { q.wares[k]--; p0.wares[k]++; } }
+        log(state, `${p0.name} takes ${picks.length} card${picks.length > 1 ? 's' : ''} from ${q.name}.`, { kind: 'steal', from: pk.target, to: pid });
+      }
+      state.pick = null; state.phase = 'main'; return ok();
+    }
     if (!pk.targets.includes(id)) return err('Not a valid choice');
     const p = state.players[pid];
     const end = () => { state.pick = null; state.phase = 'main'; return ok(); };
@@ -931,6 +950,7 @@ const ACTIONS = {
   cancelPick(state, pid) {
     if (state.phase !== 'pick' || !state.pick || state.pick.pid !== pid) return err('Not now');
     if (state.pick.card === 'tinkerer' && state.pick.first !== null) return err('Pick the second token');
+    if (state.pick.kind === 'hand') return err('Pick the cards to take');
     state.pick = null; state.phase = 'main'; return ok();
   },
   trimProg(state, pid, { card }) {
@@ -1404,11 +1424,11 @@ const ACTIONS = {
     if (state.phase !== 'main' || !isTurn(state, pid)) return err('Not now');
     const p = state.players[pid];
     give = give || {}; get = get || {};
-    if (!sumRes(give) && !sumRes(get)) return err('Pick what to give or get');
-    if (!hasRes(p.res, give)) return err('You don\'t have those');
-    if (RES.some(k => (give[k] || 0) < 0 || (get[k] || 0) < 0)) return err('Bad trade');
-    state.offer = { id: ++state.offerSeq, from: pid, give: clean(give), get: clean(get), to: Array.isArray(to) && to.length ? to : null, responses: {}, at: Date.now() };
-    log(state, `${p.name} offers ${fmt(give)} for ${fmt(get)}.`, { kind: 'offer' });
+    if (!sumAll(state, give) && !sumAll(state, get)) return err('Pick what to give or get');
+    if (tradeKeys(state).some(k => (give[k] || 0) < 0 || (get[k] || 0) < 0)) return err('Bad trade');
+    if (!hasAll(state, p, give)) return err('You don\'t have those');
+    state.offer = { id: ++state.offerSeq, from: pid, give: cleanAll(state, give), get: cleanAll(state, get), to: Array.isArray(to) && to.length ? to : null, responses: {}, at: Date.now() };
+    log(state, `${p.name} offers ${fmtAll(state, give)} for ${fmtAll(state, get)}.`, { kind: 'offer' });
     return ok();
   },
   respondTrade(state, pid, { id, accept, give, get }) {
@@ -1417,11 +1437,11 @@ const ACTIONS = {
     if (o.to && !o.to.includes(pid)) return err('Not offered to you');
     if (!accept) { o.responses[pid] = { a: 'no' }; return ok(); }
     // terms are from the offerer's side: what they give / what they get
-    const t = { give: clean(give || o.give), get: clean(get || o.get) };
-    if (!sumRes(t.give) || !sumRes(t.get)) return err('Fill in both sides of the trade');
-    if (RES.some(k => t.give[k] && t.get[k])) return err('Can\'t trade a resource for itself');
-    if (!hasRes(state.players[pid].res, t.get)) return err('You don\'t have those');
-    const counter = JSON.stringify(t) !== JSON.stringify({ give: clean(o.give), get: clean(o.get) });
+    const t = { give: cleanAll(state, give || o.give), get: cleanAll(state, get || o.get) };
+    if (!sumAll(state, t.give) || !sumAll(state, t.get)) return err('Fill in both sides of the trade');
+    if (tradeKeys(state).some(k => t.give[k] && t.get[k])) return err('Can\'t trade a card for itself');
+    if (!hasAll(state, state.players[pid], t.get)) return err('You don\'t have those');
+    const counter = JSON.stringify(t) !== JSON.stringify({ give: cleanAll(state, o.give), get: cleanAll(state, o.get) });
     o.responses[pid] = { a: 'yes', give: t.give, get: t.get, counter };
     return ok();
   },
@@ -1431,12 +1451,13 @@ const ACTIONS = {
     const r = o.responses[w];
     if (!r || r.a !== 'yes') return err('They haven\'t accepted');
     const p = state.players[pid], q = state.players[w];
-    if (!hasRes(p.res, r.give) || !hasRes(q.res, r.get)) { o.responses[w] = { a: 'no' }; return err('Someone no longer has the cards'); }
-    for (const k of RES) {
-      p.res[k] += (r.get[k] || 0) - (r.give[k] || 0);
-      q.res[k] += (r.give[k] || 0) - (r.get[k] || 0);
+    if (!hasAll(state, p, r.give) || !hasAll(state, q, r.get)) { o.responses[w] = { a: 'no' }; return err('Someone no longer has the cards'); }
+    for (const k of tradeKeys(state)) {
+      const box = x => RES.includes(k) ? x.res : x.wares;
+      box(p)[k] += (r.get[k] || 0) - (r.give[k] || 0);
+      box(q)[k] += (r.give[k] || 0) - (r.get[k] || 0);
     }
-    log(state, `${p.name} trades ${fmt(r.give)} to ${q.name} for ${fmt(r.get)}.`, { kind: 'trade', from: pid, to: w });
+    log(state, `${p.name} trades ${fmtAll(state, r.give)} to ${q.name} for ${fmtAll(state, r.get)}.`, { kind: 'trade', from: pid, to: w });
     state.offer = null;
     return ok();
   },
@@ -1591,7 +1612,9 @@ export function viewFor(state, pid) {
     p.devCount = p.dev.length;
     p.vp = visibleVP(state, p.id);
     if (p.prog) { p.progCount = p.prog.length; p.wareCount = Object.values(p.wares || {}).reduce((a, b) => a + b, 0); }
-    if (p.id !== pid && state.phase !== 'over') { p.res = null; p.dev = null; if (p.prog) { p.prog = null; p.wares = null; } }
+    const peek = state.pick && state.pick.kind === 'hand' && state.pick.pid === pid && state.pick.target === p.id;
+    if (p.id !== pid && state.phase !== 'over' && !peek) { p.res = null; p.dev = null; if (p.prog) { p.prog = null; p.wares = null; } }
+    else if (peek) p.dev = null;
     else p.vpTotal = totalVP(state, p.id);
   });
   if (state.phase === 'over') v.players.forEach(p => { p.vpTotal = totalVP(state, p.id); });
