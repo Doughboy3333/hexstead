@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.2.0';
+const VERSION = '5.2.1';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -33,7 +33,7 @@ const S = {
   screen: 'home', role: null, // 'solo' | 'host' | 'client'
   me: 0, view: null, lobby: null, netStatus: '',
   ui: { mode: null, modal: null, md: {}, zoom: { k: 1, x: 0, y: 0 }, lastLog: -1, promptKey: '', rotateDismissed: LS.get('rotateOk', false) },
-  settings: { botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true), full: LS.get('full', true), follow: LS.get('follow', true) },
+  settings: { navbar: LS.get('navbar', false), botSpeed: LS.get('botSpeed', 'normal'), sound: LS.get('sound', true), full: LS.get('full', true), follow: LS.get('follow', true) },
 };
 FX.sound = S.settings.sound;
 const H = { state: null, lobby: null, net: null, conns: new Map(), botTimer: null }; // host side
@@ -368,14 +368,28 @@ document.addEventListener('focusin', () => requestAnimationFrame(pinPage));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(pinPage, 50));
 // Full screen hides the phone's status bar (Android). iPhone web apps can't do this; there the status bar blends in.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+let fullHoldUntil = 0, edgeExit = false, edgeT = null;
 function goFull() {
   const d = document.documentElement;
-  if (IOS || !S.settings.full || document.fullscreenElement || !d.requestFullscreen) return;
-  d.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+  if (IOS || !S.settings.full || document.fullscreenElement || !d.requestFullscreen || Date.now() < fullHoldUntil) return;
+  d.requestFullscreen({ navigationUI: S.settings.navbar ? 'show' : 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
 }
 let fullLeft = false; // if the player backs out of full screen, don't force it again until the next game
 document.addEventListener('pointerup', () => { if ((S.screen === 'game' || S.screen === 'lobby') && !fullLeft) goFull(); }, { passive: true });
-document.addEventListener('fullscreenchange', () => setTimeout(() => { if (!document.fullscreenElement) fullLeft = true; pinPage(); if (S.screen === 'game') renderGame(); }, 120));
+// Android: a swipe in from the screen edge means the player wants the phone's Back/Home/Recents buttons.
+// Step out of full screen so the buttons stay put, and don't jump back in for a while.
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0]; edgeT = null;
+  if (IOS || !document.fullscreenElement || !t) return;
+  const m = 28, W = window.innerWidth, H = window.innerHeight;
+  edgeT = t.clientY > H - m ? { x: t.clientX, y: t.clientY, dx: 0, dy: -1 } : t.clientX > W - m ? { x: t.clientX, y: t.clientY, dx: -1, dy: 0 } : t.clientX < m ? { x: t.clientX, y: t.clientY, dx: 1, dy: 0 } : null;
+}, { passive: true, capture: true });
+document.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  if (!edgeT || !t || !document.fullscreenElement) return;
+  if ((t.clientX - edgeT.x) * edgeT.dx + (t.clientY - edgeT.y) * edgeT.dy > 18) { edgeT = null; edgeExit = true; fullHoldUntil = Date.now() + 12000; document.exitFullscreen().catch(() => {}); }
+}, { passive: true, capture: true });
+document.addEventListener('fullscreenchange', () => setTimeout(() => { if (!document.fullscreenElement && !edgeExit) fullLeft = true; edgeExit = false; pinPage(); if (S.screen === 'game') renderGame(); }, 120));
 let rsT, lastLand = window.innerWidth > window.innerHeight; window.addEventListener('resize', () => { checkRotate(); clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'game') { const land = window.innerWidth > window.innerHeight; if (land !== lastLand) S.ui.zoom = { k: 1, x: 0, y: 0 }; lastLand = land; renderGame(); } }, 150); });
 
 const AIMG = (n, cls = '', alt = '') => `<img class="${cls}" src="${artUrl(n)}" alt="${alt}" draggable="false">`;
@@ -1468,6 +1482,7 @@ const MODALS = {
       <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Seafolk' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · Goal: ${v.options.vpToWin} pts</p>
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
       ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full Screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
+      ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Phone Buttons <span class="muted">(Back, Home, Recents in full screen)</span></span><div class="seg"><button class="${S.settings.navbar ? '' : 'on'}" data-act="navbar" data-v="0">Hide</button><button class="${S.settings.navbar ? 'on' : ''}" data-act="navbar" data-v="1">Show</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
       <div class="row" style="margin-bottom:8px"><span class="grow">Follow Other Players' Moves</span><div class="seg"><button class="${S.settings.follow ? 'on' : ''}" data-act="setFollow" data-v="1">On</button><button class="${S.settings.follow ? '' : 'on'}" data-act="setFollow" data-v="0">Off</button></div></div>
       ${S.role !== 'client' ? `<div class="row" style="margin-bottom:8px"><span class="grow">Computer Speed</span><div class="seg"><button class="${S.settings.botSpeed === 'normal' ? 'on' : ''}" data-act="botSpeed" data-v="normal">Normal</button><button class="${S.settings.botSpeed === 'fast' ? 'on' : ''}" data-act="botSpeed" data-v="fast">Fast</button></div></div>` : ''}
@@ -1650,6 +1665,7 @@ const ACT = {
   },
   cardBack: () => { S.ui.md = {}; renderModal(); },
   cardGo: () => { const { pick, sel } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'playCard', card: pick, res: sel[0], res2: sel[1] }); },
+  navbar: el => { S.settings.navbar = el.dataset.v === '1'; LS.set('navbar', S.settings.navbar); if (document.fullscreenElement) document.exitFullscreen().then(() => { fullLeft = false; setTimeout(goFull, 200); }).catch(() => {}); renderModal(); },
   full: el => { S.settings.full = el.dataset.v === '1'; LS.set('full', S.settings.full); if (S.settings.full) goFull(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); renderModal(); },
   sound: el => { S.settings.sound = FX.sound = el.dataset.v === '1'; LS.set('sound', S.settings.sound); renderModal(); },
   setFollow: el => { S.settings.follow = el.dataset.v === '1'; LS.set('follow', S.settings.follow); renderModal(); },
