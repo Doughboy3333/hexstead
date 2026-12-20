@@ -212,7 +212,7 @@ function palisade(x, y) {
   return { back: o + '</g>', front: `<g pointer-events="none">${front.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}<path d="M${x - 46} ${y + 2} Q${x} ${y + 26} ${x + 46} ${y + 2}" fill="none" stroke="#5a3a1c" stroke-width="3"/></g>` };
 }
 function banditSvg(x, y) {
-  if (hasArt('bandit')) return `<g data-i="bandit">${artImg('bandit', x, y + 32, 66)}</g>`;
+  if (hasArt('bandit')) return `<g data-i="bandit">${artImg('bandit', x, y + 40, 92)}</g>`;
   return `<g transform="translate(${x} ${y})" filter="url(#f-soft)" data-i="bandit">
     <ellipse cx="0" cy="27" rx="16" ry="5" fill="rgba(0,0,0,.3)"/>
     <path d="M-15 27 Q-17 3 -8 -6 L8 -6 Q17 3 15 27 Z" fill="#2a2726" stroke="#000" stroke-width="1.8"/>
@@ -220,7 +220,7 @@ function banditSvg(x, y) {
     <circle cx="0" cy="-14" r="10.5" fill="#2a2726" stroke="#000" stroke-width="1.8"/><circle cx="-3" cy="-17" r="3" fill="#555"/>
   </g>`;
 }
-const raiderSvg = (x, y) => hasArt('sea_raider') ? `<g data-i="raider">${artImg('sea_raider', x, y + 34, 84)}</g>` : `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
+const raiderSvg = (x, y) => hasArt('sea_raider') ? `<g data-i="raider">${artImg('sea_raider', x, y + 46, 122)}</g>` : `<g transform="translate(${x} ${y + 14}) scale(1.5)" filter="url(#f-soft)" pointer-events="none">${boat('#9b1c1c', true)}<circle cx="7" cy="-21" r="3" fill="#e8e0d0"/></g>`;
 
 // ---------- paper/ground texture (made once, in the browser) ----------
 let TEX = null;
@@ -366,7 +366,14 @@ function boardFrame(board, pad = FRAME_PAD) {
   return pts;
 }
 export function boardBounds(board) {
-  const pts = boardFrame(board, FRAME_PAD + FRAME_EDGE + 8);
+  // Classic: frame the island itself and let the outer ring of sea run under the panels, like a real board filling the view.
+  if (!board.hexes.some(h => h.terrain === 'sea')) {
+    const xs = [], ys = [];
+    for (const h of board.hexes) for (let k = 0; k < 6; k++) { const a = (Math.PI / 180) * (60 * k - (FLAT ? 0 : 90)); xs.push(h.x * S + S * Math.cos(a)); ys.push(h.y * S + S * Math.sin(a)); }
+    const pad = 46, x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+    return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+  }
+  const pts = boardFrame(board, 26);
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
@@ -445,20 +452,15 @@ export function renderBoard(view, ui) {
   let out = `<svg class="board" viewBox="${vbs}" data-vb="${vbs}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defs()}<g>`;
   const big = `x="${vb[0] - vb[2]}" y="${vb[1] - vb[3]}" width="${vb[2] * 3}" height="${vb[3] * 3}"`;
   if (hasArt('table_wood')) {
-    // a framed board lying on a wooden table
-    // Sea frame like a printed board: water is only ever whole hexes; the space between them and the straight outer edge is frame.
-    const P = pts => pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
-    const outer = P(boardFrame(b, FRAME_EDGE)), sea = hasArt('ocean_tile') ? 'p-ocean' : 'g-sea-deep';
-    const hexes = (r, attrs) => b.hexes.concat(seaHexes(b)).map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" ${attrs}/>`).join('');
+    // The board is a set of hex tiles lying on the table: an outer ring of separate ocean tiles, no straight frame.
+    const sea = hasArt('ocean_tile') ? 'p-ocean' : 'g-sea-deep';
+    const hexes = (r, attrs, list = b.hexes.concat(seaHexes(b))) => list.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" ${attrs}/>`).join('');
     out += `<rect ${big} fill="url(#p-wood)" pointer-events="none"/><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#g-vignette)" pointer-events="none"/>`;
     out += `<g pointer-events="none" stroke-linejoin="round">
-      <polygon points="${outer}" transform="translate(8 20)" fill="rgba(0,0,0,.42)" stroke="rgba(0,0,0,.3)" stroke-width="18"/>
-      <polygon points="${outer}" fill="#1d4f78" stroke="#0c2238" stroke-width="6"/>
-      <polygon points="${outer}" fill="url(#${sea})" opacity=".35"/>
-      <polygon points="${outer}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="3" transform="translate(0 2)"/>
-      <g>${hexes(1, 'fill="#0c2238" stroke="#0c2238" stroke-width="9"')}</g>
-      <g>${hexes(1, 'fill="#e9d7a6" stroke="#e9d7a6" stroke-width="4"')}</g>
-      <g>${hexes(1.004, `fill="url(#${sea})"`)}</g></g>`;
+      <g transform="translate(7 16)">${hexes(1.0, 'fill="rgba(0,0,0,.38)" stroke="rgba(0,0,0,.25)" stroke-width="10"')}</g>
+      <g>${hexes(1.0, 'fill="#1f4a6e" stroke="#1f4a6e" stroke-width="3"')}</g>
+      <g>${hexes(0.955, `fill="url(#${sea})"`)}</g>
+      <g>${hexes(0.955, 'fill="rgba(120,190,235,.10)" stroke="rgba(255,255,255,.22)" stroke-width="2.5"')}</g></g>`;
   } else out += `<rect ${big} fill="url(#${hasArt('ocean_tile') ? 'p-ocean' : 'p-wave'})" pointer-events="none"/>`;
   out += `<defs><clipPath id="landclip">${b.hexes.filter(h => isLandT(h.terrain) || h.terrain === 'fog').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.005)}"/>`).join('')}</clipPath></defs>`;
   if (!hasArt('table_wood')) out += scenery(vb, b);
@@ -468,12 +470,17 @@ export function renderBoard(view, ui) {
   // shallows, surf and beach under each island
   const under = (r, fill, sw, op = 1, extra = '') => `<g opacity="${op}" pointer-events="none" ${extra}>${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * r)}" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('')}</g>`;
   out += under(1.5, '#2fa3c4', 40, 0.25) + under(1.34, '#45b9d2', 32, 0.4) + under(1.2, '#7fd6e2', 24, 0.55);
+  // keep every ocean tile readable as its own hex: redraw the gaps between sea tiles over the shallows
+  if (hasArt('table_wood')) out += `<g pointer-events="none" opacity=".85">${b.hexes.concat(seaHexes(b)).filter(h => h.terrain === 'sea').map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 0.985)}" fill="none" stroke="#1f4a6e" stroke-width="7" stroke-linejoin="round"/>`).join('')}</g>`;
   out += `<g pointer-events="none" opacity=".75">${land.map(h => `<polygon points="${hexPoints(h.x * S, h.y * S, S * 1.2)}" fill="none" stroke="#f4fbff" stroke-width="5" stroke-dasharray="14 9" stroke-linejoin="round"/>`).join('')}</g>`;
   out += under(1.14, '#d9bd7c', 20) + under(1.09, hasArt('beach_rim') ? 'url(#p-beach)' : '#efd99c', 14) + under(1.03, '#f7e8bd', 6);
   // harbors: wooden piers plus a marker
   for (const hb of b.harbors) {
     const e = b.edges[hb.edge];
-    const hx = hb.x * S, hy = hb.y * S;
+    // the harbor token sits out on its sea tile (like a real board), with piers running to its two corners
+    const mx = (b.vertices[e.v[0]].x + b.vertices[e.v[1]].x) / 2 * S, my = (b.vertices[e.v[0]].y + b.vertices[e.v[1]].y) / 2 * S;
+    const hd = Math.hypot(hb.x * S - mx, hb.y * S - my) || 1, reach = S * 0.8;
+    const hx = mx + (hb.x * S - mx) / hd * reach, hy = my + (hb.y * S - my) / hd * reach;
     for (const vid of e.v) {
       const v = b.vertices[vid];
       if (hasArt('harbor_pier')) {
@@ -486,9 +493,9 @@ export function renderBoard(view, ui) {
       }
     }
     const any = hb.type === 'any';
-    out += hasArt('harbor_badge') ? `<g data-i="harbor:${b.harbors.indexOf(hb)}">${artMid('harbor_badge', hx, hy, 62)}` : `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
-    if (any) out += `<text x="${hx}" y="${hy + 8}" text-anchor="middle" font-size="22" font-weight="900" font-family="Georgia,serif" fill="#3a2612">3:1</text>`;
-    else out += `${hasArt(RES_ARTNAME[hb.type]) ? artMid(RES_ARTNAME[hb.type], hx, hy - 2, 38) : `<g transform="translate(${hx} ${hy - 3}) scale(1.05)">${RES_ART[hb.type]}</g>`}<text x="${hx}" y="${hy + 31}" text-anchor="middle" font-size="17" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="4" paint-order="stroke">2:1</text>`;
+    out += hasArt('harbor_badge') ? `<g data-i="harbor:${b.harbors.indexOf(hb)}">${artMid('harbor_badge', hx, hy, 84)}` : `<g filter="url(#f-soft)" pointer-events="none"><circle cx="${hx}" cy="${hy}" r="27" fill="#f7ecd0" stroke="#5a3d1c" stroke-width="3"/>`;
+    if (any) out += `<text x="${hx}" y="${hy + 10}" text-anchor="middle" font-size="29" font-weight="900" font-family="Georgia,serif" fill="#3a2612">3:1</text>`;
+    else out += `${hasArt(RES_ARTNAME[hb.type]) ? artMid(RES_ARTNAME[hb.type], hx, hy - 4, 50) : `<g transform="translate(${hx} ${hy - 3}) scale(1.05)">${RES_ART[hb.type]}</g>`}<text x="${hx}" y="${hy + 41}" text-anchor="middle" font-size="21" font-weight="900" font-family="system-ui,sans-serif" fill="#fff" stroke="#1d2a38" stroke-width="5" paint-order="stroke">2:1</text>`;
     out += `</g>`;
   }
   // tiles
@@ -687,12 +694,12 @@ export function renderBoard(view, ui) {
   }
   // bandit, raider, and a ghost of where you're moving them
   const bh = b.hexes[view.bandit];
-  out += banditSvg(bh.x * S + 50, bh.y * S - 20);
+  out += banditSvg(bh.x * S + 60, bh.y * S - 24);
   if (view.raider !== null && view.raider !== undefined) { const rh = b.hexes[view.raider]; out += raiderSvg(rh.x * S, rh.y * S); }
   if (pend && pend.kind === 'bandit') {
     const h = b.hexes[pend.id];
     out += `<polygon points="${hexPoints(h.x * S, h.y * S, S * 0.88)}" fill="rgba(0,0,0,.18)" stroke="#fff" stroke-width="8" pointer-events="none"/>`;
-    out += `<g opacity=".75">${h.terrain === 'sea' ? raiderSvg(h.x * S, h.y * S) : banditSvg(h.x * S + 50, h.y * S - 20)}</g>`;
+    out += `<g opacity=".75">${h.terrain === 'sea' ? raiderSvg(h.x * S, h.y * S) : banditSvg(h.x * S + 60, h.y * S - 24)}</g>`;
   }
   out += `</g></svg>`;
   return out;

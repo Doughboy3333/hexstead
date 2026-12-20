@@ -1,5 +1,5 @@
 // Network-first service worker: always fetch the latest version when online, fall back to cache offline.
-const CACHE = 'hexstead-v20';
+const CACHE = 'hexstead-v21';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/engine.js', 'js/board.js', 'js/ai.js', 'js/render.js', 'js/fx.js', 'js/net.js', 'js/artmap.js', 'vendor/peerjs.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/maskable-512.png'];
 // Painted art is precached and served cache-first (it only changes with a new CACHE name).
 async function precache() {

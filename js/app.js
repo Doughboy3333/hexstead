@@ -12,7 +12,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.2.3';
+const VERSION = '4.3.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -642,7 +642,7 @@ function renderGame() {
   if (!v) return;
   const me = S.me, p = v.players[me];
   const ui = S.ui;
-  if (!canBuildNow(v)) ui.mode = null;
+  if (!canBuildNow(v)) { ui.mode = null; ui.buildOpen = false; }
   // a pending placement only survives while it is still legal
   if (ui.pending && ui.pending.seq !== v.seq) ui.pending = null;
   const targets = computeTargets(v);
@@ -694,14 +694,15 @@ function renderGame() {
 
   let wrap = document.getElementById('zoomer');
   if (!wrap || !document.querySelector('.game')) {
-    $app.innerHTML = `<div class="game">
+    $app.innerHTML = `<div class="game ref">
       <div class="boardwrap" id="boardwrap"><div id="zoomer"></div>
         <div id="confirm"></div><div id="banner"></div></div>
-      <div class="topbar" id="topbar"><button class="btn tiny alt menub" data-act="menu" aria-label="Menu">☰</button><div class="players" id="players"></div><div class="dice" id="statusdice"></div></div>
+      <div class="topbar" id="topbar"><div class="players" id="players"></div><div class="dice" id="statusdice"></div></div>
       <div class="topstrip" id="topstrip"></div>
-      <div class="handcol" id="handcol"></div>
-      <div class="players" id="players"></div>
-      <div class="buildcol" id="side"></div>
+      <div class="botleft" id="botleft"><button class="btn tiny alt menub" data-act="menu" aria-label="Menu">☰</button><button class="btn tiny alt menub helpb" data-act="rules" aria-label="How to Play">i</button></div>
+      <div class="handcol resbar" id="handcol"></div>
+      <div class="actions" id="side"></div>
+      <div class="buildpop" id="buildpop"></div>
       <div class="logdock" id="logdock"></div></div>`;
     wrap = document.getElementById('zoomer');
     setupBoardGestures(document.getElementById('boardwrap'));
@@ -714,19 +715,20 @@ function renderGame() {
   if (!ui.rolling) document.getElementById('statusdice').innerHTML = dice;
   const raidTxtUnused = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
   document.getElementById('topstrip').innerHTML = `<span class="goal">GOAL: ${v.options.vpToWin} PTS</span><span class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</span>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
-  document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}"><div class="ic">${resIcon(k, 24)}</div><div class="ct">${p.res[k]}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
-    + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f"><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="ct">${p.coins}</div><div class="nm">Coins</div></div>` : '')
+  document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}" title="${RES_INFO[k].name}"><div class="ct">${p.res[k]}</div><div class="ic">${resIcon(k, 24)}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
+    + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f" title="Coins"><div class="ct">${p.coins}</div><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="nm">Coins</div></div>` : '')
     + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
-  // short screens: when a rail cell can't fit icon + name + count stacked, show icon and count side by side
-  { const hc = document.getElementById('handcol'), c0 = hc.querySelector('.rc'); hc.classList.remove('tight'); if (c0 && c0.clientHeight && [...hc.querySelectorAll('.rc:not(.wares)')].some(e => { const b = e.getBoundingClientRect(); return [...e.children].some(c => { const k = c.getBoundingClientRect(); return k.height && (k.bottom > b.bottom + 1 || k.top < b.top - 1); }); })) hc.classList.add('tight'); }
-  document.getElementById('side').innerHTML = `${buildBtns}${sailBtn}
-    <button class="bb" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}>${hasArt('btn_trade') ? `<span class="bi">${pieceIcon('trade', p.color, 26)}</span>` : '<span class="bi tr">⇄</span>'}<span class="bl"><b>Trade</b></span></button>
-    <button class="bb" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 26)}</span><span class="bl"><b>Deck${p.dev.length ? ` (${p.dev.length})` : ''}</b></span></button>
+  { const rb = document.getElementById('handcol'); rb.classList.remove('tight', 'tighter'); if (rb.scrollWidth > rb.clientWidth + 1) { rb.classList.add('tight'); if (rb.scrollWidth > rb.clientWidth + 1) rb.classList.add('tighter'); } }
+  const buildOn = !!ui.buildOpen && !ui.pending, modeOn = !!ui.mode && ui.mode !== 'sail';
+  document.getElementById('side').innerHTML = `
+    <button class="ab ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail" ${sailBtn ? '' : 'hidden'}><span class="bi">${pieceIcon(hasArt('btn_sail') ? 'sail' : 'ship', p.color, 30)}</span><span class="al">Sail</span></button>
+    <button class="ab" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="al">Deck</span>${p.dev.length ? `<span class="abn">${p.dev.length}</span>` : ''}</button>
+    <button class="ab" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi">${hasArt('btn_trade') ? pieceIcon('trade', p.color, 30) : '⇄'}</span><span class="al">Trade</span></button>
+    <button class="ab build ${buildOn || modeOn ? 'on' : ''}" data-act="${modeOn ? 'cancelMode' : 'buildMenu'}"><span class="bi">${modeOn ? '✕' : pieceIcon('village', p.color, 30)}</span><span class="al">${modeOn ? 'Cancel' : 'Build'}</span></button>
     <div class="mainbtn">${main}</div>`;
-  // short screens: if dock labels and costs don't fit, drop the cost row, then the raider line
-  { const sd = document.getElementById('side'); sd.classList.remove('snug', 'tight', 'tighter');
-    const over = () => [...sd.querySelectorAll('.bb')].some(b => b.scrollHeight > b.clientHeight + 3 || [...b.querySelectorAll('.bl b, .cst')].some(c => { const r = c.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.height && (r.top < q.top - 3 || r.bottom > q.bottom + 3); }));
-    if (over()) { sd.classList.add('snug'); if (over()) { sd.classList.add('tight'); if (over()) sd.classList.add('tighter'); } } }
+  const bp = document.getElementById('buildpop');
+  bp.className = 'buildpop' + (buildOn ? ' open' : '');
+  bp.innerHTML = buildOn ? `<div class="bph">Build <span class="muted">(tap to choose a spot)</span></div>${buildBtns}` : '';
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
   const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? 0 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const oldLines = document.querySelector('#logdock .lines.scroll'), atBottom = !oldLines || oldLines.scrollHeight - oldLines.scrollTop - oldLines.clientHeight < 24, keep = oldLines ? oldLines.scrollTop : 0;
@@ -769,17 +771,13 @@ function boardFit() {
   const bw = document.getElementById('boardwrap');
   if (!bw) return null;
   const R0 = bw.getBoundingClientRect(), W = bw.clientWidth, H = bw.clientHeight;
-  const box = id => { const e = document.getElementById(id); return e ? e.getBoundingClientRect() : null; };
-  const pl = box('topbar'), side = box('side'), top = box('topstrip'), hand = box('handcol');
-  if (H > W) {
-    const T = Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 4;
-    const lowest = Math.min(side ? side.top : R0.bottom, hand ? hand.top : R0.bottom);
-    return { W, H, L: 4, R: 4, T, B: Math.max(4, R0.bottom - lowest + 4) };
-  }
-  const L = hand ? hand.right - R0.left + 2 : 4;
-  const R = side ? R0.right - side.left + 2 : 0;
-  const lg = box('logdock');
-  return { W, H, L, R, T: Math.max(top ? top.bottom : 0, pl ? pl.bottom : 0) - R0.top + 2, B: lg && lg.height ? Math.max(4, document.querySelector('#logdock .logbox2.open') ? R0.bottom - lg.bottom + 34 : R0.bottom - lg.top + 2) : 4 };
+  const box = id => { const e = document.getElementById(id); return e && e.offsetParent ? e.getBoundingClientRect() : null; };
+  const pl = box('topbar'), top = box('topstrip'), bar = box('handcol'), act = box('side');
+  // The board fills the table between the player panels and the bottom bar, like a real board seen from above.
+  // The outer ring of sea may tuck under the panels; the land never does.
+  const T = (pl ? pl.bottom : 0) - R0.top + 2;
+  const lowest = Math.min(bar ? bar.top + bar.height * 0.4 : R0.bottom, act && H > W ? act.top : R0.bottom);
+  return { W, H, L: 4, R: 4, T, B: Math.max(4, R0.bottom - lowest) };
 }
 // Zoom works on the SVG viewBox, so the board stays sharp at any zoom.
 // During a gesture the drawn board is only moved with a GPU transform (no redraw); the viewBox is committed when the gesture ends.
@@ -877,6 +875,7 @@ function setupBoardGestures(el) {
     if (pts.size === 0) {
       if (!moved && start) {
         const now = Date.now();
+        if (S.ui.buildOpen) { S.ui.buildOpen = false; start = null; gestureEnd(); renderGame(); return; }
         const hit = tapTarget(e.clientX, e.clientY);
         if (hit && hit.act) boardTap(hit.act);
         else if (hit && hit.info) showInfo(hit.info, e.clientX, e.clientY);
@@ -1302,10 +1301,12 @@ const ACT = {
   roll: () => send({ type: 'roll' }),
   endTurn: () => { S.ui.mode = null; send({ type: 'endTurn' }); },
   endRoadwork: () => send({ type: 'endRoadwork' }),
-  mode: el => { const m = el.dataset.m; S.ui.mode = S.ui.mode === m ? null : m; render(); },
-  buyCard: () => send({ type: 'build', what: 'card' }),
-  openTrade: () => { S.ui.modal = 'trade'; S.ui.md = { tab: 'players' }; renderModal(); },
-  openCards: () => { S.ui.modal = 'cards'; S.ui.md = {}; renderModal(); },
+  mode: el => { const m = el.dataset.m; S.ui.mode = S.ui.mode === m ? null : m; S.ui.buildOpen = false; render(); },
+  buildMenu: () => { S.ui.buildOpen = !S.ui.buildOpen; sfx('tap'); renderGame(); },
+  cancelMode: () => { S.ui.mode = null; S.ui.pending = null; S.ui.sailFrom = null; S.ui.buildOpen = false; renderGame(); },
+  buyCard: () => { S.ui.buildOpen = false; send({ type: 'build', what: 'card' }); },
+  openTrade: () => { S.ui.buildOpen = false; S.ui.modal = 'trade'; S.ui.md = { tab: 'players' }; renderModal(); },
+  openCards: () => { S.ui.buildOpen = false; S.ui.modal = 'cards'; S.ui.md = {}; renderModal(); },
   buildLight: () => send({ type: 'build', what: 'light' }),
   buySwift: () => send({ type: 'build', what: 'swift' }),
   logToggle: () => { localStorage.setItem('hx_logOpen', localStorage.getItem('hx_logOpen') === '1' ? '0' : '1'); renderGame(); },
@@ -1313,7 +1314,7 @@ const ACT = {
   openBazaar: () => { S.ui.modal = 'bazaar'; S.ui.md = {}; renderModal(); },
   caravanMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'caravan'; renderModal(); renderGame(); },
   coinBuy: el => send({ type: 'build', what: 'coinbuy', at: el.dataset.k }),
-  openRealm: () => { S.ui.modal = 'realm'; S.ui.md = {}; renderModal(); },
+  openRealm: () => { S.ui.buildOpen = false; S.ui.modal = 'realm'; S.ui.md = {}; renderModal(); },
   wallMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'wall'; renderModal(); renderGame(); },
   wardenMode: () => { S.ui.modal = null; S.ui.pending = null; S.ui.mode = 'warden'; renderModal(); renderGame(); },
   wAct: el => send({ type: 'build', what: el.dataset.w, at: +el.dataset.at }),
@@ -1436,4 +1437,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   } catch (e) { console.error(e); clearSession(); }
   render();
 })();
-window.__hx = { S, H, C, apply, send };
+window.__hx = { S, H, C, apply, send, renderGame };
