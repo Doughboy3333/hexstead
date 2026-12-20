@@ -2,7 +2,7 @@
 import { RES, RES_INFO, MAPS, PRESETS, TERRAIN, compactBoard, expandBoard, isLand, VOYAGE_MAPS, VOYAGE_PRESETS } from './board.js';
 import {
   createGame, apply, viewFor, COST, COLORS, DEV_INFO, legalVillages, legalRoads, legalTowns, legalShips, movableShips, shipMoveTargets,
-  harborRatios, banditAllowed, sumRes, fmt,
+  harborRatios, banditAllowed, stealTargets, sumRes, fmt,
   LIGHT_STAGES, stormable, clothVP,
   edgeCost, COST_BRIDGE, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, WARES, HALL_WARE, legalWalls, handLimit, WALL_MAX, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.2.1';
+const VERSION = '5.2.2';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -331,13 +331,14 @@ function clientOnMessage(m) {
     render();
   } else if (m.t === 'error') {
     toast(m.msg, true);
-    if (m.fatal) { leaveGame(); }
+    if (m.fatal) { leaveGame(); } else if (S.screen === 'game') { S.ui.pending = null; renderGame(); }
   }
 }
 function send(action) {
   if (S.role === 'client') { if (!C.net.send({ t: 'action', action })) toast('Reconnecting… try again in a moment', true); return; }
   const r = hostAct(S.me, action);
-  if (!r.ok) toast(r.error, true);
+  if (!r.ok) { toast(r.error, true); S.ui.pending = null; if (S.screen === 'game') renderGame(); }
+  return r;
 }
 function leaveGame(keep) {
   clearTimeout(H.botTimer);
@@ -520,7 +521,8 @@ function computeTargets(v) {
     if (v.pick.kind === 'edge') t.edgeTargets = v.pick.targets;
     if (v.pick.kind === 'vertex') t.vertexTargets = v.pick.targets;
   } else if (v.phase === 'bandit' && v.current === me) {
-    let hs = v.board.hexes.filter(h => banditAllowed(v, me, h.id)).map(h => h.id);
+    const st = S.role !== 'client' && H.state ? H.state : v;
+    let hs = v.board.hexes.filter(h => banditAllowed(st, me, h.id)).map(h => h.id);
     if (!hs.length) hs = v.board.hexes.filter(h => h.id !== v.bandit && isLand(h.terrain)).map(h => h.id);
     t.hexTargets = new Set(hs);
   } else if (canBuildNow(v)) {
@@ -1589,9 +1591,7 @@ const ACT = {
     if (pend.kind === 'bandit') {
       const hid = pend.id;
       const sea = v.board.hexes[hid].terrain === 'sea';
-      const cnt = o => v.players[o].resCount > 0 && o !== S.me;
-      const targets = sea ? [...new Set(Object.entries(v.ships || {}).filter(([e, o]) => v.board.edges[e].hexes.includes(hid) && cnt(o)).map(([, o]) => o))]
-        : [...new Set(v.board.hexes[hid].vertices.map(x => v.buildings[x]).filter(b => b && cnt(b.owner)).map(b => b.owner))];
+      const targets = stealTargets(S.role !== 'client' && H.state ? H.state : v, S.me, hid);
       if (targets.length > 1) { S.ui.modal = 'steal'; S.ui.md = { hex: hid, targets }; renderGame(); return renderModal(); }
       return send({ type: 'moveBandit', hex: hid, target: targets[0] });
     }
