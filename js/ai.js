@@ -6,6 +6,7 @@ import {
   LIGHT_STAGES, stormable,
   edgeCost, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf, HALL_WARE, legalWalls,
+  isTK, PROG, progTargets, knightCount, robberLocked, handSize, bankRatio, TK,
 } from './engine.js';
 
 const TIER = { easy: 1, medium: 2, hard: 3 };
@@ -140,7 +141,7 @@ function goal(state, pid) {
     return 'village';
   }
   if (rt && rt.target !== undefined && p.villagesLeft) return rt.kind;
-  if (state.deck.length) return 'card';
+  if (state.deck.length && !isTK(state)) return 'card';
   if (rt) return rt.kind;
   return null;
 }
@@ -166,11 +167,13 @@ function decideDiscard(state, pid) {
   const need = g ? COST[g] : {};
   const res = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
   const left = { ...p.res };
+  const WKS = isTK(state) ? ['yarn', 'parchment', 'steel'] : [];
+  for (const k of WKS) { left[k] = p.wares[k] || 0; res[k] = 0; }
   while (n > 0) {
     let bestK = null, bestV = -Infinity;
-    for (const k of RES) {
+    for (const k of [...RES, ...WKS]) {
       if (left[k] <= 0) continue;
-      const v = left[k] - (need[k] || 0) * 1.5;
+      const v = WKS.includes(k) ? left[k] - 2.5 : left[k] - (need[k] || 0) * 1.5;
       if (v > bestV) { bestV = v; bestK = k; }
     }
     left[bestK]--; res[bestK]++; n--;
@@ -329,7 +332,15 @@ function decideTurn(state, pid) {
     return rt.kind === 'ship' ? { type: 'placeShip', edge: rt.edge } : { type: 'placeRoad', edge: rt.edge };
   }
   const onBandit = () => state.board.hexes[state.bandit].vertices.some(v => state.buildings[v] && state.buildings[v].owner === pid);
+  if (state.phase === 'pick') return decidePick(state, pid);
   if (state.phase === 'roll') {
+    if (isTK(state) && p.prog.some(c => c.type === 'diviner') && tier >= 2) {
+      let best = null, bv = 0;
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) { if (a + b === 7) continue; const sum = a + b; let val = 0;
+        for (const h of state.board.hexes) if (h.token === sum && h.id !== state.bandit) for (const v of h.vertices) { const bb = state.buildings[v]; if (bb) val += (bb.owner === pid ? 1 : -0.4) * (bb.type === 'town' ? 2 : 1); }
+        val += b * 0.05; if (val > bv) { bv = val; best = [a, b]; } }
+      if (best && bv >= 2) return { type: 'playProg', card: 'diviner', dice: best };
+    }
     if (tier >= 2 && !state.devPlayed) {
       const k = p.dev.find(d => d.type === 'militia' && d.turn < state.turn);
       if (k && (onBandit() || (tier >= 3 && p.knights >= 2 && state.largestArmy !== pid))) return { type: 'playCard', card: 'militia' };
@@ -381,6 +392,8 @@ function decideTurn(state, pid) {
     }
   }
 
+  const pg = isTK(state) ? progMove(state, pid, tier, memo) : null;
+  if (pg) return pg;
   const b = tryBuild(state, pid, tier, memo);
   if (b) return b;
   const wm = wardenMove(state, pid, tier, memo);
@@ -422,7 +435,7 @@ function decideTurn(state, pid) {
   }
   if (sumRes(p.res) >= 8 && (memo.dump || 0) < 6) {
     memo.dump = (memo.dump || 0) + 1;
-    if (state.deck.length && has(p.res, costOf(state, pid, 'card'))) return { type: 'build', what: 'card' };
+    if (state.deck.length && !isTK(state) && has(p.res, costOf(state, pid, 'card'))) return { type: 'build', what: 'card' };
     const rt = routeTowardBest(state, pid, tier);
     if (rt && has(p.res, rtCost(state, rt))) return { type: 'build', what: rt.kind, at: rt.edge };
     const ratios = harborRatios(state, pid);
@@ -473,7 +486,7 @@ function wardenMove(state, pid, tier, memo) {
   const mine = myWardens(state, pid);
   const hitsMe = state.board.hexes[state.bandit].vertices.some(v => state.buildings[v] && state.buildings[v].owner === pid);
   const ch = chaseTargets(state, pid);
-  if (hitsMe && ch.length && tier >= 2) { memo.w++; return { type: 'chaseBandit', at: ch[0] }; }
+  if (hitsMe && ch.length && tier >= 2 && !robberLocked(state)) { memo.w++; return { type: 'chaseBandit', at: ch[0] }; }
   const iHaveTown = Object.values(state.buildings).some(b => b.owner === pid && b.type === 'town');
   const str = raidStrength(state);
   const total = state.players.reduce((s, q) => s + defenseOf(state, q.id), 0);
@@ -486,11 +499,14 @@ function wardenMove(state, pid, tier, memo) {
   if (worried || wantShield) {
     const idle = mine.filter(w => !w.active).sort((a, b) => b.rank - a.rank);
     if (idle.length && has(p.res, costOf(state, pid, 'rally'))) { memo.w++; return { type: 'build', what: 'rally', at: idle[0].v }; }
-    const act = mine.filter(w => w.active && w.rank < wardenMaxRank(state, pid) && w.promoted !== state.turn);
+    const act = mine.filter(w => w.active && w.rank < wardenMaxRank(state, pid) && w.promoted !== state.turn && (!isTK(state) || knightCount(state, pid, w.rank + 1) < 2));
     if (act.length && has(p.res, costOf(state, pid, 'promote')) && (worried || rnd() < 0.5)) { memo.w++; return { type: 'build', what: 'promote', at: act[0].v }; }
   }
   const wantMore = mine.length < (tier >= 3 ? 4 : 3) && (iHaveTown || mine.length === 0 && state.turn > 12);
-  if (wantMore && p.wardensLeft && has(p.res, COST.warden) && (worried || wantShield || sumRes(p.res) >= 7 || mine.length === 0)) {
+  if (p.freeKnight && legalWardenSpots(state, pid).length) return { type: 'build', what: 'warden', at: legalWardenSpots(state, pid)[0] };
+  if (p.freePromote) { const t = progTargets(state, pid, 'smith') || []; if (t.length) return { type: 'build', what: 'promote', at: t[0] }; }
+  if (p.freeWall && legalWalls(state, pid).length) return { type: 'build', what: 'wall', at: legalWalls(state, pid)[0] };
+  if (wantMore && p.wardensLeft && (!isTK(state) || knightCount(state, pid, 1) < 2) && has(p.res, COST.warden) && (worried || wantShield || sumRes(p.res) >= 7 || mine.length === 0)) {
     const spots = legalWardenSpots(state, pid);
     if (spots.length) {
       const score = v => B.vertices[v].hexes.reduce((s, h) => s + (B.hexes[h].vertices.some(x => state.buildings[x] && state.buildings[x].owner === pid) ? PIPS(B.hexes[h].token) : 0), 0)
@@ -514,6 +530,12 @@ function wardenMove(state, pid, tier, memo) {
     });
     for (const k of order) {
       const lvl = p.halls[k];
+      if (isTK(state)) {
+        if (lvl >= 5) continue;
+        const spare = (p.wares && p.wares[HALL_WARE[k]]) || 0, cost = lvl + 1 - (p.hoist === state.turn ? 1 : 0);
+        if (spare >= cost && (tier >= 2 || rnd() < 0.6)) { memo.halls = (memo.halls || 0) + 1; return { type: 'build', what: 'hall', at: k }; }
+        continue;
+      }
       if (lvl >= 4) continue;
       if (lvl >= 3 && state.hallCharter[k] !== null) continue;
       const spare = (p.wares && p.wares[HALL_WARE[k]]) || 0;
@@ -545,7 +567,7 @@ function tryBuild(state, pid, tier, memo) {
     const rt = routeTowardBest(state, pid, tier);
     if (rt && has(p.res, rtCost(state, rt))) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
   }
-  if (state.deck.length && has(p.res, costOf(state, pid, 'card'))) {
+  if (state.deck.length && !isTK(state) && has(p.res, costOf(state, pid, 'card'))) {
     const hurts = g === 'town' && (p.res.ore < 4 || p.res.grain < 3);
     if (g === 'card' || (!hurts && (tier >= 3 || rnd() < 0.5) && sumRes(p.res) >= 6)) return { type: 'build', what: 'card' };
   }
@@ -554,4 +576,56 @@ function tryBuild(state, pid, tier, memo) {
     if (rt && has(p.res, rtCost(state, rt))) { memo.routes = (memo.routes || 0) + 1; return { type: 'build', what: rt.kind, at: rt.edge }; }
   }
   return null;
+}
+
+// Towns & Knights: play progress cards with simple, sensible targets.
+function progMove(state, pid, tier, memo) {
+  const p = state.players[pid];
+  memo.pg = memo.pg || 0;
+  if (memo.pg > 4 || !p.prog.length) return null;
+  if (tier === 1 && rnd() < 0.4) return null;
+  const have = t => p.prog.some(c => c.type === t);
+  const go = (card, extra) => { memo.pg++; return { type: 'playProg', card, ...(extra || {}) }; };
+  const opp = state.players.filter(q => q.id !== pid);
+  const g = goal(state, pid), need = g ? missing(p.res, COST[g]) : {};
+  for (const c of ['warchief', 'watermill', 'quarry', 'feast', 'wrecker', 'tharbor']) {
+    if (!have(c)) continue;
+    if (c === 'warchief' && !(myWardens(state, pid).some(w => !w.active) && state.raid.pos >= 4)) continue;
+    if (c === 'wrecker' && !opp.some(q => visibleVP(state, q.id) >= visibleVP(state, pid))) continue;
+    if (c === 'feast' && !opp.some(q => visibleVP(state, q.id) > visibleVP(state, pid))) continue;
+    if (c === 'tharbor' && !opp.some(q => Object.values(q.wares).some(n => n > 0))) continue;
+    if ((c === 'watermill' || c === 'quarry') && !state.board.hexes.some(h => h.terrain === (c === 'watermill' ? 'fields' : 'mountains') && h.vertices.some(v => state.buildings[v] && state.buildings[v].owner === pid))) continue;
+    return go(c);
+  }
+  if (have('rcorner')) { const k = RES.slice().sort((a, b) => (need[b] || 0) - (need[a] || 0))[0]; return go('rcorner', { res: k }); }
+  if (have('gcorner')) { const k = Object.keys(TK).sort((a, b) => p.halls[b] - p.halls[a]).map(t => TK[t].ware)[0]; return go('gcorner', { res: k }); }
+  if (have('mtrader')) { const t = progTargets(state, pid, 'mtrader'); if (t.length) return go('mtrader', { target: t[0] }); }
+  if (have('snoop')) { const t = progTargets(state, pid, 'snoop'); if (t.length) return go('snoop', { target: t[0] }); }
+  if (have('turncoat')) { const t = progTargets(state, pid, 'turncoat'); if (t.length && p.wardensLeft) return go('turncoat', { target: t[0] }); }
+  if (have('trader') && progTargets(state, pid, 'trader').length && (!state.merchant || state.merchant.pid !== pid)) return go('trader');
+  if (have('scheme') && progTargets(state, pid, 'scheme').length) return go('scheme');
+  if (have('abbot') && !robberLocked(state)) return go('abbot');
+  if (have('roadcrew') && (p.roadsLeft + (p.shipsLeft || 0)) >= 2 && legalVillages(state, pid, false).length === 0) return go('roadcrew');
+  if (have('smith') && (progTargets(state, pid, 'smith') || []).length) return go('smith');
+  if (have('mason') && legalWalls(state, pid).length) return go('mason');
+  if (have('herbalist') && legalTowns(state, pid).length && p.townsLeft && p.res.ore >= 2 && p.res.grain >= 1) return go('herbalist');
+  if (have('hoist') && Object.keys(TK).some(k => p.halls[k] < 5 && (p.wares[TK[k].ware] || 0) >= p.halls[k])) return go('hoist');
+  if (have('tfleet')) { const k = RES.filter(r => p.res[r] >= 2 && !need[r]).sort((a, b) => p.res[b] - p.res[a])[0]; if (k && sumRes(need)) return go('tfleet', { res: k }); }
+  return null;
+}
+function decidePick(state, pid) {
+  const pk = state.pick, p = state.players[pid];
+  if (pk.card === 'trader') {
+    const best = pk.targets.slice().sort((a, b) => PIPS(state.board.hexes[b].token) - PIPS(state.board.hexes[a].token))[0];
+    return { type: 'pickTarget', id: best };
+  }
+  if (pk.card === 'envoy') { const t = pk.targets.find(e => state.roads[e] !== pid); return t !== undefined ? { type: 'pickTarget', id: t } : { type: 'cancelPick' }; }
+  if (pk.card === 'scheme') return { type: 'pickTarget', id: pk.targets[0] };
+  if (pk.card === 'tinkerer') {
+    const mine = h => state.board.hexes[h].vertices.some(v => state.buildings[v] && state.buildings[v].owner === pid);
+    if (pk.first === null) { const t = pk.targets.filter(mine).sort((a, b) => PIPS(state.board.hexes[a].token) - PIPS(state.board.hexes[b].token))[0]; return { type: 'pickTarget', id: t !== undefined ? t : pk.targets[0] }; }
+    const t = pk.targets.filter(h => !mine(h)).sort((a, b) => PIPS(state.board.hexes[b].token) - PIPS(state.board.hexes[a].token))[0];
+    return { type: 'pickTarget', id: t !== undefined ? t : pk.targets[0] };
+  }
+  void p; return { type: 'cancelPick' };
 }

@@ -6,13 +6,14 @@ import {
   LIGHT_STAGES, stormable, clothVP,
   edgeCost, COST_BRIDGE, caravanTargets, COIN_PRICE, CARAVAN_MAX,
   HALLS, RAID_LEN, WARES, HALL_WARE, legalWalls, handLimit, WALL_MAX, legalWardenSpots, myWardens, defenseOf, raidStrength, chaseTargets, wardenMaxRank, costOf,
+  isTK, TK, PROG, PROG_LIMIT, KNIGHT_NAMES, progTargets, knightCount, knightMoveTargets, canKnightAct, robberLocked, bankRatio, merchantSpots,
 } from './engine.js';
 import { needsBotAction } from './ai.js';
 import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenShape , hasArt, artUrl, colorId as colorIdOf } from './render.js';
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.4.0';
+const VERSION = '5.0.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -78,7 +79,7 @@ const logText = t => esc(String(t).replace(/\bclay\b/g, 'brick').replace(/\bClay
 const resChip = (k, n) => `<span class="chip" style="--rc:${RES_INFO[k].color}">${resIcon(k, 20)}${n > 1 ? '×' + n : ''}</span>`;
 const resList = r => RES.filter(k => r[k]).map(k => resChip(k, r[k])).join('') || '<i>nothing</i>';
 const EXPANSIONS = [
-  { id: 'wardens', icon: '🪖', name: 'Wardens & Raiders', pts: 2, desc: 'Guard your towns from raider fleets with wardens, and raise three Halls for perks.' },
+  { id: 'wardens', icon: '⚔️', name: 'Towns & Knights', pts: 3, desc: 'Knights hold off the raider ship. Towns make cloth, paper and coin for city improvements, metropolises and progress cards.' },
   { id: 'caravans', icon: '🐪', name: 'Rivers & Caravans', pts: 1, desc: 'Bridge a river for coins, spend coins at the bazaar, send camel caravans.' },
   { id: 'fleets', icon: '🧭', name: 'Explorer Fleets', pts: 2, voyages: true, desc: 'Rescue stranded crews, find treasure in the Mist, fit faster sails.' },
   { id: 'isles', icon: '🗼', name: 'Isle Landmarks', pts: 2, voyages: true, desc: 'Trade cloth with weavers, storm pirate forts, build a lighthouse.' },
@@ -90,27 +91,28 @@ const XHELP = {
     ${XROW('bandit', '🥷', 'Who is the bandit?', 'A thief who camps on one land tile. While he sits there, that tile produces nothing, even when its number is rolled. He starts in the Dunes.')}
     ${XROW('token_hot', '7️⃣', 'Rolling a 7', 'Nobody collects. Anyone holding more than 7 cards discards half. Then the roller moves the bandit to any other land tile and steals 1 random card from a player with a building touching it.')}
     ${XROW('fortune_militia', '🛡️', 'Militia cards', 'Playing a Militia card moves the bandit the same way, without the discard. Play 3 or more to claim Largest Militia (+2 points).')}`,
-  wardens: () => `<h3>Wardens &amp; Raiders</h3>
-    <p class="xh-lead">A raider fleet sails toward the island. Guard it with wardens, grow your towns into three Halls, and protect your hand with palisades. Adds 2 to the points needed to win.</p>
-    ${XROW('raider_ship', '🏴‍☠️', 'The Raider Track', `Every roll that shows a 1 on either die moves the raiders one step closer. On step ${RAID_LEN} they land and attack with 1 strength for each town on the board. The track is shown in the status pill at the top.`)}
-    ${XROW('warden_red', '🪖', 'Wardens', `Station one ${costHtml(COST.warden)} on an empty corner touching your road. Wardens block other players' roads through that corner. Rally one ${costHtml(COST.rally)} so it defends, and promote it ${costHtml(COST.promote)} to raise its rank (rank 3 needs Guard Hall level 3). A rallied warden touching the bandit's tile can chase him away.`)}
-    ${XROW('btn_realm', '🛡️', 'When the Raiders Land', 'The defense is the total rank of all rallied wardens. If it matches the attack, the strongest single defender earns a Realm Shield (+1 point). If not, the town owners with the weakest defense lose half their cards and a Hall level. Then every warden rests and must be rallied again.')}
-    ${XROW('hall_market', '🏛️', 'Wares', 'Towns make a ware as well as a resource: pasture makes Yarn 🧶, forest makes Parchment 📜, and mountains make Steel ⚙️. Villages never make wares. Wares are only spent on Halls.')}
-    ${XROW('hall_scholar', '📜', 'Halls', 'Once you own a town, raise three Halls in the Realm panel. Level n costs n of its ware: Market Hall (Yarn), Scholar Hall (Parchment), Guard Hall (Steel). Levels 2 and 3 grant perks, and the first player to reach level 4 in a Hall wins its Charter (+2 points).')}
-    ${XROW('town_red', '🏰', 'Palisades', `Ring a town with a wooden palisade ${costHtml(COST.wall)} (up to ${WALL_MAX}). Each one raises your safe hand size on a 7 by 2, so you can hold more cards without discarding.`)}`,
+  wardens: () => `<h3>Towns &amp; Knights</h3>
+    <p class="xh-lead">A raider ship sails for the island. Raise knights to hold it off, grow your towns with city improvements, and draw progress cards. Fortune cards are not used. Your second starting building is a town. Adds 3 to the points needed to win.</p>
+    ${XROW('', '🎲', 'The Event Die', 'A third die rolls with the other two. Three faces show the raider ship: it sails one step closer. The other three show a gate in yellow (Trade), blue (Politics) or green (Science): everyone whose improvement in that color is high enough draws a progress card. Level 1 draws on a red die of 1 or 2, level 2 on 1 to 3, and so on up to level 5 on any red die.')}
+    ${XROW('sea_raider', '🏴‍☠️', 'The Raider Ship', `After ${RAID_LEN} steps the raiders land. Their strength is the number of towns on the board. The defense is the total strength of all active knights. Win: the strongest single defender is named Defender of the Realm (+1 point); on a tie, the tied players each draw a progress card. Lose: the players with the weakest defense each lose one town (it falls back to a village). Metropolises can't be taken. Then every knight goes inactive. The bandit stays in the desert until the raiders land the first time.`)}
+    ${XROW('warden_red', '⚔️', 'Knights', `Recruit a basic knight ${costHtml(COST.warden)} on an empty corner touching your road. Promote it ${costHtml(COST.promote)} to strong, and to mighty once you have the Keep (Politics 3). You can have 2 of each. Activate a knight ${costHtml(COST.rally)} so it counts in the defense. From your next turn an active knight can act once (and then goes inactive): ride along your roads to an empty corner, push out a weaker rival knight, or chase the bandit off a tile it touches. Knights block other players' roads.`)}
+    ${XROW('res_cloth', '🧵', 'Commodities', 'A town on pasture makes 1 wool and 1 Cloth, on forest 1 timber and 1 Paper, on mountains 1 ore and 1 Coin. Commodities count toward your hand on a 7 and can be stolen.')}
+    ${XROW('hall_market', '🏛️', 'City Improvements', 'Three tracks of 5 levels, paid in commodities (level n costs n): Trade with Cloth, Politics with Coin, Science with Paper. You need a town to build. Level 3 unlocks a power: the Guild (trade commodities 2:1), the Keep (mighty knights) or the Waterworks (a free resource when a roll gives you nothing). The first to level 4 in a track gets its Metropolis on one of their towns (+2 points). Reaching level 5 first takes it from a player still at level 4.')}
+    ${XROW('card_back', '📜', 'Progress Cards', `Three decks of 18 (Trade, Politics, Science). Play any number on your turn after rolling (the Diviner is played before you roll). You can hold ${PROG_LIMIT}; point cards are revealed at once. The Trader card puts the Trader on a tile next to you: you trade its resource 2:1 and he is worth 1 point while you hold him.`)}
+    ${XROW('town_red', '🏰', 'Town Walls', `Ring a town with a wall ${costHtml(COST.wall)} (up to ${WALL_MAX}). Each one raises your safe hand size on a 7 by 2. A town that falls to the raiders loses its wall.`)}`,
   caravans: () => `<h3>Rivers &amp; Caravans</h3>
     <p class="xh-lead">A river crosses the island and a desert oasis sends out camel caravans. Earn coins and spend them at the bazaar. Adds 1 to the points needed to win.</p>
     ${XROW('bridge', '🌉', 'River and Bridges', `A road built along the river is a bridge ${costHtml(COST_BRIDGE)} and earns you 1 coin. A village or town beside the river earns 1 coin too.`)}
     ${XROW('res_coin', '🪙', 'Coins', `Spend ${COIN_PRICE} coins at the bazaar for any resource, up to twice per turn. The player with the most coins (at least 4) holds the Golden Purse (+1 point).`)}
     ${XROW('camel_red', '🐪', 'Caravans', `Send a camel ${costHtml(COST.caravan)} to extend the line from the oasis. You earn 1 coin, and every other player with a building at its stop earns 1. Whoever sends the most camels (at least 3) is Caravan Master (+1 point).`)}`,
   fleets: () => `<h3>Explorer Fleets</h3>
-    <p class="xh-lead">Voyages only. Explore the outer isles, rescue stranded crews and dig up treasure. Adds 2 to the points needed to win.</p>
+    <p class="xh-lead">Seafolk only. Explore the outer isles, rescue stranded crews and dig up treasure. Adds 2 to the points needed to win.</p>
     ${XROW('castaway', '🆘', 'Stranded Crews', 'Crews wait on the coasts of outer isles. Reach one with a ship, road or village to rescue them for 1 point each.')}
     ${XROW('treasure_chest', '💰', 'Sunken Treasure', 'Some Mist tiles hide treasure. Whoever reveals one picks 2 free resources.')}
     ${XROW('tile_mist', '🌫️', 'Cartographer', 'The first player to lift 3 Mist tiles becomes the Cartographer (+2 points).')}
     ${XROW('btn_sail', '⛵', 'Swift Sails', `Buy Swift Sails ${costHtml(COST.swift)} in the Deck panel to Set Sail twice per turn.`)}`,
   isles: () => `<h3>Isle Landmarks</h3>
-    <p class="xh-lead">Voyages only. Trade with weavers, storm pirate forts and build a lighthouse. Adds 2 to the points needed to win.</p>
+    <p class="xh-lead">Seafolk only. Trade with weavers, storm pirate forts and build a lighthouse. Adds 2 to the points needed to win.</p>
     ${XROW('weaver_hamlet', '🏡', 'Weaver Hamlets', 'Two hamlets sit on outer isles with their own number. When it rolls, everyone with a building on or beside the hamlet, or a ship touching it, gets 1 cloth. Every 2 cloth is worth 1 point.')}
     ${XROW('pirate_fort', '🏯', 'Pirate Forts', `With a ship touching a fort, storm it once per turn for ${costHtml(COST.storm)}. Roll 4 or more to land a hit. The second hit captures it as your own village, plus 2 resources of plunder.`)}
     ${XROW('lighthouse_4', '🗼', 'The Lighthouse', 'Your own wonder, built in 4 stages from the Deck panel. You need a village or town on a harbor. Each stage has its own cost; once all 4 are done it is lit for +2 points, and the first lighthouse lit in the game earns +1 more.')}`,
@@ -449,7 +451,7 @@ function renderLobby(isHost) {
   $app.innerHTML = `<div class="screen"><div class="lobby">
     <div class="lcol">${left}
       <div class="card"><h3>Game Setup</h3>
-        <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Voyages', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${hasArt('mode_' + k) ? AIMG('mode_' + k, 'mimg') : ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
+        <div class="modepick">${[['classic', '🏝️', 'Classic', 'One big island. Build, trade and race to the goal.'], ['voyages', '⛵', 'Seafolk', 'Several islands. Sail ships, explore the Mist, settle outer isles for bonus points.']].map(([k, ic, nm, d]) => `<button class="modecard ${(L.opts.mode || 'classic') === k ? 'on' : ''}" ${isHost ? `data-act="setMode" data-v="${k}"` : 'disabled'}><span class="mi">${hasArt('mode_' + k) ? AIMG('mode_' + k, 'mimg') : ic}</span><span class="mt"><b>${nm}</b><small>${d}</small></span></button>`).join('')}</div>
         <div class="row" style="margin:8px 0 4px"><span class="grow"><b>Map</b> <span class="muted">${n} players</span></span>${mapSel}</div>
         <div class="xhead"><b>Expansions</b> <span class="muted">Optional. Turn on any mix; they all work together.</span></div>
         <div class="xlist">${EXPANSIONS.map(x => { const locked = x.voyages && L.opts.mode !== 'voyages'; const on = !!L.opts[x.id] && !locked; return `<label class="xcard ${on ? 'on' : ''} ${locked ? 'locked' : ''}"><input type="checkbox" class="xopt" data-x="${x.id}" ${on ? 'checked' : ''} ${isHost && !locked ? '' : 'disabled'}><span class="xi">${hasArt('x_' + x.id) ? AIMG('x_' + x.id, 'mimg') : x.icon}</span><span class="xt"><b>${x.name}</b><small>${x.desc}</small></span><span class="xm"><span class="xmt"><button class="xinfo" data-act="xinfo" data-x="${x.id}" aria-label="How it works">i</button><span class="pts">+${x.pts} pts</span></span>${x.voyages ? `<span class="req">${locked ? 'Needs Voyages' : 'Voyages'}</span>` : ''}<span class="sw"></span></span></label>`; }).join('')}</div>
@@ -491,11 +493,15 @@ function computeTargets(v) {
   if (v.phase === 'over') return t;
   if (v.phase === 'setup' && v.current === me) {
     if (v.setup.step === 'village') t.vertexTargets = legalVillages(v, me, true);
-    else t.edgeTargets = legalRoads(v, me, v.setup.lastVertex);
+    else { t.edgeTargets = legalRoads(v, me, v.setup.lastVertex); if (v.options.voyages) t.shipTargets = legalShips(v, me).filter(e => v.board.edges[e].v.includes(v.setup.lastVertex)); }
   } else if (v.phase === 'roadwork' && v.current === me) {
     const p = v.players[me];
     if (p.roadsLeft) t.edgeTargets = legalRoads(v, me);
     if (p.shipsLeft) t.shipTargets = legalShips(v, me);
+  } else if (v.phase === 'pick' && v.pick && v.pick.pid === me) {
+    if (v.pick.kind === 'hex') t.hexTargets = new Set(v.pick.targets);
+    if (v.pick.kind === 'edge') t.edgeTargets = v.pick.targets;
+    if (v.pick.kind === 'vertex') t.vertexTargets = v.pick.targets;
   } else if (v.phase === 'bandit' && v.current === me) {
     let hs = v.board.hexes.filter(h => banditAllowed(v, me, h.id)).map(h => h.id);
     if (!hs.length) hs = v.board.hexes.filter(h => h.id !== v.bandit && isLand(h.terrain)).map(h => h.id);
@@ -506,6 +512,7 @@ function computeTargets(v) {
     if (ui.mode === 'village') t.vertexTargets = legalVillages(v, me, false);
     if (ui.mode === 'town') t.vertexTargets = legalTowns(v, me);
     if (ui.mode === 'warden') t.vertexTargets = legalWardenSpots(v, me);
+    if (ui.mode === 'kmove' && ui.kFrom !== undefined) t.vertexTargets = knightMoveTargets(v, me, ui.kFrom);
     if (ui.mode === 'wall') t.vertexTargets = legalWalls(v, me);
     if (ui.mode === 'caravan') t.camelTargets = caravanTargets(v);
     if (v.options.isles && !ui.mode && v.phase === 'main' && v.current === me && !v.stormed) t.stormable = stormable(v, me);
@@ -530,19 +537,22 @@ function statusText(v) {
   const pend = S.ui.pending;
   if (pend) return [pend.label, 'Tap Confirm, or pick a different spot.'];
   switch (v.phase) {
-    case 'setup': return mine ? (v.setup.step === 'village' ? ['Place a Village', v.options.voyages ? 'Starting villages go on the home island.' : 'Your second village pays out its neighbors.'] : ['Place a Road', 'Next to your new village.']) : [`${esc(cur.name)} is settling…`, 'Setup'];
+    case 'setup': return mine ? (v.setup.step === 'village' ? (isTK(v) && v.setup.idx >= v.players.length ? ['Place a Town', 'Your second building starts as a town and pays out its neighbors.'] : ['Place a Village', v.options.voyages ? 'Starting villages go on the home island.' : 'Your second village pays out its neighbors.']) : [v.options.voyages ? 'Place a Road or Ship' : 'Place a Road', 'Next to your new building.']) : [`${esc(cur.name)} is settling…`, 'Setup'];
     case 'roll': return mine ? ['Your Turn: Roll!', v.players[me].dev.some(d => d.type === 'militia' && d.turn < v.turn) && !v.devPlayed ? 'You may play a Militia first.' : ''] : [`${esc(cur.name)} is rolling…`, ''];
     case 'discard': return v.discard && me in v.discard ? [`Discard ${v.discard[me]} Cards`, ''] : ['Waiting on Discards…', Object.keys(v.discard || {}).map(pname).join(', ')];
     case 'gold': return v.goldPick && me in v.goldPick ? ['Gold! Pick Resources', ''] : ['Miners Are Choosing…', ''];
     case 'bandit': return mine ? [v.options.voyages ? 'Move the Bandit or Raider' : 'Move the Bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
+    case 'pick': return v.pick && v.pick.pid === me ? [v.pick.card === 'trader' ? 'Place the Trader' : v.pick.card === 'envoy' ? 'Pick an Open Road' : v.pick.card === 'scheme' ? 'Pick a Rival Knight' : v.pick.first === null ? 'Pick a Token to Move' : 'Pick the Token to Swap With', 'Tap a glowing spot.'] : [`${esc(cur.name)} is choosing…`, ''];
     case 'roadwork': return mine ? [`Place ${v.roadBuilding} Free ${v.options.voyages ? 'Road/Ship' : 'Road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
-    case 'main': return mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
+    case 'main': return mine && S.ui.mode === 'kmove' ? ['Move Your Knight', 'Tap a glowing corner on your roads.'] : mine && v.players[me].freeKnight && isTK(v) ? ['Place Your Free Knight', 'Open Knights & Towns to place it.'] : mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
     case 'extra': return v.extra.queue[0] === me ? ['Extra Build Phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build phase'];
     case 'over': return [`${esc(v.players[v.winner].name)} wins!`, ''];
   }
   return ['', ''];
 }
 const PIPS_DIE = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const EV_ICON = { ship: '⛵', market: '', guard: '', scholar: '' };
+const eventDie = f => f ? `<div class="die ev ev-${f}" style="${f !== 'ship' ? `--gc:${TK[f].color}` : ''}">${f === 'ship' ? '<b>⛵</b>' : '<b class="gate"></b>'}</div>` : '';
 const dieHtml = (n, red) => `<div class="die ${red ? 'r' : ''}">${Array.from({ length: 9 }, (_, i) => PIPS_DIE[n].includes(i + 1) ? '<i></i>' : '<span></span>').join('')}</div>`;
 
 // Turn new log entries into sounds and animations.
@@ -576,7 +586,7 @@ function playEvents(v, entries) {
       S.ui.rolling = true;
       rollDice(document.getElementById('boardwrap'), e.dice[0], e.dice[1], () => {
         S.ui.rolling = false;
-        const st = document.getElementById('statusdice'); if (st) st.innerHTML = dieHtml(e.dice[0], false) + dieHtml(e.dice[1], true);
+        const st = document.getElementById('statusdice'); if (st) st.innerHTML = dieHtml(e.dice[0], false) + dieHtml(e.dice[1], true) + (e.event ? eventDie(e.event) : '');
         if (e.dice[0] + e.dice[1] === 7) sfx('seven');
         // resources fly from tiles: glow each producing tile, fly icons to each player, then a summary badge under each player
         let k = 0;
@@ -667,7 +677,7 @@ function renderGame() {
   const [st, sub] = statusText(v);
   const mine = v.current === me;
   const phase = v.phase;
-  const afford = k => hasRes(p.res, COST[k]);
+  const afford = k => hasRes(p.res, costOf(v, me, k) || COST[k]);
   const build = canBuildNow(v);
   const can = {
     road: build && (afford('road') || (v.rivers && v.rivers.length && hasRes(p.res, COST_BRIDGE))) && p.roadsLeft > 0 && legalRoads(v, me).length > 0,
@@ -685,21 +695,22 @@ function renderGame() {
     return `<button class="pchip pp ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
       <span class="av">${av}</span>
       <span class="pbody"><span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</span>
-        <span class="pgrid"><i title="Militia played">${ICO_SWORD}${q.knights || 0}</i><i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Resource cards">${ICO_CARDS}${q.resCount}</i><i title="Fortune cards">${ICO_FORT}${q.devCount || 0}</i></span>
+        <span class="pgrid">${isTK(v) ? `<i title="Active knight strength">${ICO_SWORD}${defenseOf(v, q.id)}</i>` : `<i title="Militia played">${ICO_SWORD}${q.knights || 0}</i>`}<i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Cards in hand">${ICO_CARDS}${q.resCount}</i><i title="${isTK(v) ? 'Progress cards' : 'Fortune cards'}">${ICO_FORT}${isTK(v) ? q.progCount || 0 : q.devCount || 0}</i></span>
         <span class="vp"><b>${pts}</b>${ICO_TROPHY}</span></span>
     </button>`;
   }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costDock(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
   const buildBtns = [btn('road', 'Road'), v.options.voyages ? btn('ship', 'Ship') : '', btn('village', 'Village'), btn('town', 'Town'),
-    `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b class="two">Fortune Card</b><span class="cst">${costDock(costOf(v, me, 'card'))}</span></span></button>`,
-    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon(hasArt('btn_realm') ? 'realm' : 'warden', p.color, 30)}</span><span class="bl"><b>Realm</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
+    isTK(v) ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="${p.freeKnight ? 'wardenMode' : 'mode'}" data-m="warden" ${(can.warden || p.freeKnight || ui.mode === 'warden') ? '' : 'disabled'}><span class="bi">${pieceIcon('warden', p.color, 30)}</span><span class="bl"><b>Knight</b><span class="cst">${p.freeKnight ? 'free' : costDock(COST.warden)}</span></span></button>`
+      : `<button class="bb" data-act="buyCard" ${can.card ? '' : 'disabled'}><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="bl"><b class="two">Fortune Card</b><span class="cst">${costDock(costOf(v, me, 'card'))}</span></span></button>`,
+    v.options.wardens ? `<button class="bb ${ui.mode === 'warden' ? 'on' : ''}" data-act="openRealm"><span class="bi">${pieceIcon(hasArt('btn_realm') ? 'realm' : 'warden', p.color, 30)}</span><span class="bl"><b>${isTK(v) ? 'Knights &amp; Towns' : 'Realm'}</b><span class="cst rd ${v.raid.pos >= RAID_LEN - 2 ? 'raidhot' : ''}">Raiders ${v.raid.pos}/${RAID_LEN}</span></span></button>` : ''].join('');
   let main;
   if (phase === 'roll' && mine) main = `<button class="btn green big pulse" data-act="roll">🎲 Roll</button>`;
   else if (phase === 'extra' && v.extra.queue[0] === me) main = `<button class="btn green big" data-act="endTurn">Pass ▸</button>`;
   else if (phase === 'roadwork' && mine) main = `<button class="btn alt big" data-act="endRoadwork">Skip ▸</button>`;
   else main = `<button class="btn big ${phase === 'main' && mine ? 'gold' : 'alt'}" data-act="endTurn" ${phase === 'main' && mine && !v.offer && !ui.pending ? '' : 'disabled'}>END TURN ▸</button>`;
   const lastLogs = v.log.filter(e => !e.quiet).slice(-3).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
-  const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) : '';
+  const dice = v.dice ? dieHtml(v.dice[0], false) + dieHtml(v.dice[1], true) + (isTK(v) ? eventDie(v.event) : '') : '';
   const netBadge = S.role === 'client' ? (S.netStatus === 'open' ? '🟢' : '🔴') : S.role === 'host' ? (S.netStatus === 'online' ? '🟢' : '🟡') : '';
 
   let wrap = document.getElementById('zoomer');
@@ -731,16 +742,16 @@ function renderGame() {
     document.getElementById('topstrip').innerHTML = ''; }
   { // reference template: dice sit under the active player's panel; raider counters under the panels on the left
     const rb = document.getElementById('raidbox');
-    rb.innerHTML = v.options.wardens ? `<button class="rbx ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm"><span class="rtrack">${Array.from({ length: RAID_LEN }, (_, i) => `<i class="${i < v.raid.pos ? 'on' : ''}"></i>`).join('')}<em>${hasArt('sea_raider') ? AIMG('sea_raider', 'rsimg') : '🏴‍☠️'}</em></span><span class="rrow"><b class="hx">${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b>Rallied wardens</span><span class="rrow"><b class="hx r">${raidStrength(v)}</b>Raider strength</span></button>` : '';
+    rb.innerHTML = v.options.wardens ? `<button class="rbx ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm"><span class="rtrack">${Array.from({ length: RAID_LEN }, (_, i) => `<i class="${i < v.raid.pos ? 'on' : ''}"></i>`).join('')}<em>${hasArt('sea_raider') ? AIMG('sea_raider', 'rsimg') : '🏴‍☠️'}</em></span><span class="rrow"><b class="hx">${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b>Active knights</span><span class="rrow"><b class="hx r">${raidStrength(v)}</b>Raider strength</span></button>` : '';
     placeDice(); }
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}" title="${RES_INFO[k].name}"><div class="ct">${p.res[k]}</div><div class="ic">${resIcon(k, 24)}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f" title="Coins"><div class="ct">${p.coins}</div><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="nm">Coins</div></div>` : '')
-    + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
+    + (v.options.wardens && p.wares ? WARE_KEYS.map(k => `<div class="rc ware ${p.wares[k] ? '' : 'zero'}" data-act="openRealm" style="--rc:${TK[WARES[k].hall].color}" title="${WARES[k].name}"><div class="ct">${p.wares[k] || 0}</div><div class="ic wic">${WARES[k].icon}</div><div class="nm">${WARES[k].name}</div></div>`).join('') : '');
   { const rb = document.getElementById('handcol'); rb.classList.remove('tight', 'tighter'); if (rb.scrollWidth > rb.clientWidth + 1) { rb.classList.add('tight'); if (rb.scrollWidth > rb.clientWidth + 1) rb.classList.add('tighter'); } }
   const buildOn = !!ui.buildOpen && !ui.pending, modeOn = !!ui.mode && ui.mode !== 'sail';
   document.getElementById('side').innerHTML = `
     <button class="ab ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail" ${sailBtn ? '' : 'hidden'}><span class="bi">${pieceIcon(hasArt('btn_sail') ? 'sail' : 'ship', p.color, 30)}</span><span class="al">Sail</span></button>
-    <button class="ab" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="al">Deck</span>${p.dev.length ? `<span class="abn">${p.dev.length}</span>` : ''}</button>
+    <button class="ab" data-act="openCards"><span class="bi">${pieceIcon('card', p.color, 30)}</span><span class="al">Deck</span>${(isTK(v) ? p.prog.length : p.dev.length) ? `<span class="abn">${isTK(v) ? p.prog.length : p.dev.length}</span>` : ''}</button>
     <button class="ab" data-act="openTrade" ${phase === 'main' && mine && !v.offer ? '' : 'disabled'}><span class="bi">${hasArt('btn_trade') ? pieceIcon('trade', p.color, 30) : '⇄'}</span><span class="al">Trade</span></button>
     <button class="ab build ${buildOn || modeOn ? 'on' : ''}" data-act="${modeOn ? 'cancelMode' : 'buildMenu'}"><span class="bi">${modeOn ? '✕' : pieceIcon('village', p.color, 30)}</span><span class="al">${modeOn ? 'Cancel' : 'Build'}</span></button>
     <div class="mainbtn">${main}</div>`;
@@ -764,8 +775,8 @@ function renderGame() {
   const cf = document.getElementById('confirm');
   if (ui.pending) {
     const pa = ui.pending.action;
-    const paid = pa && pa.type === 'stormFort' ? COST.storm : pa && pa.type === 'build' ? (pa.what === 'road' ? edgeCost(v, pa.at) : COST[pa.what]) : null;
-    const costTxt = paid ? '(' + RES.filter(k => paid[k]).map(k => `−${paid[k]} ${RES_INFO[k].name}`).join(', ') + ')' : (ui.pending.kind === 'bandit' ? '' : 'free');
+    const paid = pa && pa.type === 'stormFort' ? COST.storm : pa && pa.type === 'build' ? (pa.what === 'road' ? edgeCost(v, pa.at) : costOf(v, S.me, pa.what)) : null;
+    const costTxt = paid && sumRes(paid) ? '(' + RES.filter(k => paid[k]).map(k => `−${paid[k]} ${RES_INFO[k].name}`).join(', ') + ')' : (['bandit', 'pick', 'kmove'].includes(ui.pending.kind) ? '' : 'free');
     cf.innerHTML = `<div class="confirmbar"><button class="btn green small" data-act="confirmPending">✓ Confirm <span class="cst2">${costTxt}</span></button><button class="btn small" data-act="cancelPending">✕ Cancel</button></div>`;
     // park the buttons right beside the piece being placed
     const g = wrap.querySelector('.ghost') || wrap.querySelector(`g[data-h="${ui.pending.id}"]`);
@@ -918,7 +929,7 @@ function setPending(p) { S.ui.pending = { ...p, seq: S.view.seq }; sfx('tap'); r
 // What did a tap land on? Placement targets win; otherwise the topmost piece or tile gets an info popup.
 function tapTarget(x, y) {
   const v = S.view, stack = document.elementsFromPoint(x, y).filter(el => el.closest('#zoomer'));
-  const banditMove = v && v.phase === 'bandit' && v.current === S.me;
+  const banditMove = v && ((v.phase === 'bandit' && v.current === S.me) || (v.phase === 'pick' && v.pick && v.pick.pid === S.me && v.pick.kind === 'hex'));
   for (const el of stack) {
     const a = el.closest('[data-fort],[data-wv],[data-v],[data-e]');
     if (a) return { act: a };
@@ -941,7 +952,7 @@ function infoFor(key) {
     const res = B.vertices[id].hexes.map(h => B.hexes[h]).filter(h => h.token).map(h => `${TERRAIN[h.terrain] ? TERRAIN[h.terrain].name : 'Gold'} ${h.token}`).join(', ');
     return { img: ART_OR(`${kind}_${c}`, kind === 'town' ? '🏰' : '🏠'), title: `${kind === 'town' ? 'Town' : 'Village'}`, body: `Owned by ${who(b.owner)}. Worth ${kind === 'town' ? 2 : 1} point${kind === 'town' ? 's' : ''}.
       When a touching tile's number is rolled, it collects ${kind === 'town' ? 2 : 1} of that resource.${res ? ` Touches: ${res}.` : ''}
-      ${kind === 'village' ? ` Upgrade it to a town for ${costHtml(COST.town)}.` : ''}${v.options.wardens && kind === 'town' ? ' Towns draw raiders (each town adds 1 to their strength) and make wares on pasture, forest and mountains.' : ''}${b.wall ? ' <b>Palisade:</b> raises its owner\'s hand limit on a 7 by 2.' : ''}` };
+      ${kind === 'village' ? ` Upgrade it to a town for ${costHtml(COST.town)}.` : ''}${v.options.wardens && kind === 'town' ? ' Towns draw raiders (each town adds 1 to their strength) and make cloth, paper or coin on pasture, forest and mountains.' : ''}${b.metro ? ` <b>${TK[b.metro].name} Metropolis</b> (+2 points, safe from raiders).` : ''}${b.wall ? ' <b>Town wall:</b> raises its owner\'s hand limit on a 7 by 2.' : ''}` };
   }
   if (kind === 'road' || kind === 'ship') {
     const owner = kind === 'road' ? v.roads[id] : v.ships[id]; if (owner === undefined) return null;
@@ -950,12 +961,13 @@ function infoFor(key) {
       The longest unbroken line of 5+ roads${v.options.voyages ? ' and ships' : ''} earns <b>Longest Highway</b> (+2 points). ${who(owner)}'s longest line: <b>${v.players[owner].longest || 0}</b>.` };
   }
   if (kind === 'bandit') return { img: ART_OR('bandit', '🥷'), title: 'The Bandit', body: `A thief who sits on one land tile. That tile produces nothing while he's there.
-    Rolling a 7 or playing a Militia card moves him, and the mover steals 1 random card from a player with a building beside his new tile.${v.options.wardens ? ' A rallied warden touching his tile can chase him off.' : ''}` };
+    Rolling a 7 or playing a Militia card moves him, and the mover steals 1 random card from a player with a building beside his new tile.${v.options.wardens ? ' An active knight touching his tile can chase him off.' + (robberLocked(v) ? ' He stays in the desert until the raiders first land.' : '') : ''}` };
+  if (kind === 'trader' && v.merchant) { const r = TERRAIN[v.board.hexes[v.merchant.hex].terrain].res; return { img: '🧑‍💼', title: 'The Trader', body: `Placed by ${who(v.merchant.pid)}, who trades ${r ? RES_INFO[r].name : 'this tile\'s resource'} 2:1 with the bank and scores 1 point while holding him. Another player can take him with a Trader card.` }; }
   if (kind === 'raider') return { img: ART_OR('sea_raider', '🏴‍☠️'), title: 'The Sea Raider', body: 'The bandit of the sea. When a 7 is rolled you may move him to a sea tile instead of the bandit. No one can build or move ships beside him, and the mover steals 1 card from a ship owner next to him.' };
   if (kind === 'warden') {
     const w = v.wardens[id]; if (!w) return null;
-    return { img: ART_OR(`warden${w.active ? '_active' : ''}_${colorIdOf(v.players[w.owner].color)}`, '🪖'), title: `Warden · Rank ${w.rank}`, body: `Owned by ${who(w.owner)}. ${w.active ? 'Rallied: adds ' + w.rank + ' to the defense when the raiders land.' : 'Resting: rally it (1 grain) so it counts against raiders.'}
-      Wardens block other players' roads through this corner, and a rallied warden can chase the bandit off a tile it touches. All wardens rest after each raid.` };
+    return { img: ART_OR(`warden${w.active ? '_active' : ''}_${colorIdOf(v.players[w.owner].color)}`, '🪖'), title: KNIGHT_NAMES[w.rank], body: `Owned by ${who(w.owner)}. ${w.active ? 'Active: adds ' + w.rank + ' to the defense when the raiders land.' : 'Inactive: activate it (1 grain) so it counts against the raiders.'}
+      Knights block other players' roads through this corner. An active knight can ride along its owner's roads, push out a weaker knight, or chase the bandit off a tile it touches. Every knight goes inactive after a raid.` };
   }
   if (kind === 'hamlet') { const hm = (v.hamlets || []).find(q => q.v === id); return { img: ART_OR('weaver_hamlet', '🏡'), title: 'Weaver Hamlet', body: `When <b>${hm ? hm.token : '?'}</b> is rolled, everyone with a building on or beside this hamlet, or a ship touching it, gets 1 cloth. Every 2 cloth is worth 1 point.` }; }
   if (kind === 'fort') { const f = (v.forts || []).find(q => q.v === id); return { img: ART_OR('pirate_fort', '🏯'), title: 'Pirate Fort', body: `Hits: <b>${f ? f.hits : 0}/2</b>. With a ship touching it, storm it once a turn for ${costHtml(COST.storm)}: roll 4 or more to land a hit. The second hit captures it as your own village, plus 2 resources of plunder.` }; }
@@ -1000,7 +1012,9 @@ function boardTap(el) {
   if (el.dataset.v !== undefined) {
     const vid = +el.dataset.v;
     if (pend && pend.id === vid && (pend.kind === 'village' || pend.kind === 'town' || pend.kind === 'warden' || pend.kind === 'wall')) return ACT.confirmPending();
-    if (S.ui.mode === 'warden') return setPending({ kind: 'warden', id: vid, action: { type: 'build', what: 'warden', at: vid }, label: 'Station a warden here?' });
+    if (v.phase === 'pick' && v.pick && v.pick.pid === me) { if (pend && pend.id === vid && pend.kind === 'pick') return ACT.confirmPending(); return setPending({ kind: 'pick', id: vid, action: { type: 'pickTarget', id: vid }, label: 'Push out this knight?' }); }
+    if (S.ui.mode === 'kmove') { if (pend && pend.id === vid && pend.kind === 'kmove') return ACT.confirmPending(); return setPending({ kind: 'kmove', id: vid, action: { type: 'moveKnight', from: S.ui.kFrom, to: vid }, label: v.wardens[vid] ? 'Push out the rival knight?' : 'Ride the knight here?' }); }
+    if (S.ui.mode === 'warden') return setPending({ kind: 'warden', id: vid, action: { type: 'build', what: 'warden', at: vid }, label: isTK(v) ? 'Post a knight here?' : 'Station a warden here?' });
     if (v.phase === 'setup') return setPending({ kind: 'village', id: vid, action: { type: 'placeVillage', vertex: vid }, label: 'Place your village here?' });
     if (S.ui.mode === 'village') return setPending({ kind: 'village', id: vid, action: { type: 'build', what: 'village', at: vid }, label: 'Build a village here?' });
     if (S.ui.mode === 'wall') return setPending({ kind: 'wall', id: vid, action: { type: 'build', what: 'wall', at: vid }, label: 'Build a palisade around this town?' });
@@ -1008,7 +1022,8 @@ function boardTap(el) {
   } else if (el.dataset.e !== undefined) {
     const eid = +el.dataset.e, kind = el.dataset.k || 'road';
     if (pend && pend.id === eid && pend.kind === kind) return ACT.confirmPending();
-    if (v.phase === 'setup') return setPending({ kind: 'road', id: eid, action: { type: 'placeRoad', edge: eid }, label: 'Place your road here?' });
+    if (v.phase === 'pick' && v.pick && v.pick.pid === me) { if (pend && pend.id === eid && pend.kind === 'pick') return ACT.confirmPending(); return setPending({ kind: 'pick', id: eid, action: { type: 'pickTarget', id: eid }, label: 'Remove this road?' }); }
+    if (v.phase === 'setup') return setPending(kind === 'ship' ? { kind: 'ship', id: eid, action: { type: 'placeShip', edge: eid }, label: 'Launch your ship here?' } : { kind: 'road', id: eid, action: { type: 'placeRoad', edge: eid }, label: 'Place your road here?' });
     if (v.phase === 'roadwork') return setPending({ kind, id: eid, action: { type: kind === 'ship' ? 'placeShip' : 'placeRoad', edge: eid }, label: `Place a free ${kind} here?` });
     if (S.ui.mode === 'caravan' && kind === 'camel') return setPending({ kind: 'camel', id: eid, action: { type: 'build', what: 'caravan', at: eid }, label: 'Send a caravan here?' });
     if (S.ui.mode === 'road') return setPending({ kind: 'road', id: eid, action: { type: 'build', what: 'road', at: eid }, label: (v.rivers || []).includes(eid) ? 'Build a bridge here?' : 'Build a road here?' });
@@ -1016,6 +1031,12 @@ function boardTap(el) {
     if (S.ui.mode === 'sail' && kind === 'ship') return setPending({ kind: 'ship', id: eid, action: { type: 'moveShip', from: S.ui.sailFrom, to: eid }, label: 'Sail this ship here?' });
     if (S.ui.mode === 'ship') return setPending({ kind: 'ship', id: eid, action: { type: 'build', what: 'ship', at: eid }, label: 'Launch a ship here?' });
   } else if (el.dataset.h !== undefined) {
+    if (v.phase === 'pick' && v.pick && v.pick.pid === me) {
+      const hid = +el.dataset.h;
+      if (!v.pick.targets.includes(hid)) { sfx('bad'); return toast('Pick a glowing tile', true); }
+      if (pend && pend.kind === 'pick' && pend.id === hid) return ACT.confirmPending();
+      return setPending({ kind: 'pick', id: hid, action: { type: 'pickTarget', id: hid }, label: v.pick.card === 'trader' ? 'Put the Trader here?' : v.pick.first === null ? 'Swap this token?' : 'Swap with this one?' });
+    }
     if (v.phase !== 'bandit' || v.current !== me) return;
     const hid = +el.dataset.h;
     const t = computeTargets(v);
@@ -1032,6 +1053,7 @@ function forcedModal(v) {
   if (v.phase === 'over') return S.ui.overHidden ? null : 'over';
   if (v.phase === 'discard' && v.discard && S.me in v.discard) return 'discard';
   if (v.phase === 'gold' && v.goldPick && S.me in v.goldPick) return 'gold';
+  if (isTK(v) && v.players[S.me] && v.players[S.me].trim) return 'cards';
   const o = v.offer;
   if (o && o.from !== S.me && (!o.to || o.to.includes(S.me)) && !(S.me in o.responses) && S.ui.dismissedOffer !== o.id) return 'incoming';
   if (o && o.from === S.me && S.ui.dismissedOffer !== o.id) return 'myOffer';
@@ -1049,12 +1071,97 @@ function renderModal() {
   // keep transient modal inputs
   $modal.innerHTML = `<div class="card m-${m}">${fn(v)}</div>`;
 }
+function wstepper(k, val, max) {
+  return `<div class="stepper"><div class="ic wic">${WARES[k].icon}</div><div class="v">${val}</div>
+    <div class="row"><button data-act="discStep" data-k="${k}" data-d="-1">−</button><button data-act="discStep" data-k="${k}" data-d="1" ${val >= max ? 'disabled' : ''}>+</button></div><div class="have">have ${max}</div></div>`;
+}
 function stepper(k, val, max, act, extra = '') {
   return `<div class="stepper"><div class="ic">${resIcon(k, 20)}</div><div class="v">${val}</div>
     <div class="row"><button data-act="${act}" data-k="${k}" data-d="-1">−</button><button data-act="${act}" data-k="${k}" data-d="1" ${max !== null && val >= max ? 'disabled' : ''}>+</button></div>${extra}</div>`;
 }
 const TILE_OF = { timber: 'tile_forest', clay: 'tile_hills', wool: 'tile_pasture', grain: 'tile_fields', ore: 'tile_mountains' };
 const ICO_HIDE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20L20 4"/></svg>';
+// ---------- Towns & Knights panels ----------
+const WARE_KEYS = ['yarn', 'parchment', 'steel'];
+const wareChip = (k, n) => `<span class="chip wchip">${WARES[k].icon}${n > 1 ? '×' + n : ''}</span>`;
+function tkRealm(v) {
+  const p = v.players[S.me], me = S.me;
+  const build = canBuildNow(v), mainMine = v.phase === 'main' && v.current === me;
+  const str = raidStrength(v), tot = v.players.reduce((a, q) => a + defenseOf(v, q.id), 0);
+  const ws = myWardens(v, me).sort((a, b) => (a.v === S.ui.md.sel ? -1 : 0) - (b.v === S.ui.md.sel ? -1 : 0));
+  const chase = new Set(chaseTargets(v, me));
+  const maxR = wardenMaxRank(v, me);
+  const cP = costOf(v, me, 'promote'), cK = costOf(v, me, 'warden');
+  const wRows = ws.map(w => {
+    const canAct = mainMine && canKnightAct(v, w);
+    const moves = canAct ? knightMoveTargets(v, me, w.v) : [];
+    return `<div class="dev ${w.v === S.ui.md.sel ? 'sel' : ''}"><div class="art"><svg width="38" height="38" viewBox="-22 -26 44 46">${wardenShape(p.color, w.rank, w.active)}</svg></div>
+    <div class="d"><b>${KNIGHT_NAMES[w.rank]}</b> (strength ${w.rank}) ${w.active ? (w.actTurn === v.turn ? '· Active from next turn' : '· Active') : '· Inactive'}</div>
+    <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">
+      ${!w.active ? `<button class="btn small" data-act="wAct" data-w="rally" data-at="${w.v}" ${build && hasRes(p.res, COST.rally) ? '' : 'disabled'}>Activate ${costHtml(COST.rally)}</button>` : ''}
+      ${w.rank < 3 ? `<button class="btn small alt" data-act="wAct" data-w="promote" data-at="${w.v}" ${build && w.rank < maxR && w.promoted !== v.turn && knightCount(v, me, w.rank + 1) < 2 && hasRes(p.res, cP) ? '' : 'disabled'}>Promote ${p.freePromote ? '(free)' : costHtml(cP)}</button>` : ''}
+      ${canAct ? `<button class="btn small gold" data-act="kMove" data-at="${w.v}" ${moves.length ? '' : 'disabled'}>Move</button>` : ''}
+      ${chase.has(w.v) && !robberLocked(v) ? `<button class="btn small gold" data-act="wChase" data-at="${w.v}" ${mainMine ? '' : 'disabled'}>Chase Bandit</button>` : ''}
+    </div></div>`; }).join('');
+  const myTown = Object.values(v.buildings).some(b => b.owner === me && b.type === 'town');
+  const tracks = Object.entries(TK).map(([k, T]) => {
+    const lvl = p.halls[k], m = v.metro && v.metro[k], wk = T.ware;
+    const cost = Math.max(0, lvl + 1 - (p.hoist === v.turn ? 1 : 0));
+    const pips = [1, 2, 3, 4, 5].map(i => `<span class="hp ${i <= lvl ? 'on' : ''}" title="${T.levels[i - 1]}">${i}</span>`).join('');
+    const others = v.players.filter(q => q.id !== me && q.halls[k]).map(q => `<span style="color:${q.color}">${esc(q.name)} ${q.halls[k]}</span>`).join(' · ');
+    const gate = lvl ? `draws on red 1–${Math.min(6, lvl + 1)}` : 'no draws yet';
+    return `<div class="dev tk" style="--tc:${T.color}"><div class="art tkart">${WARES[wk].icon}</div><div class="d"><b style="color:${T.color}">${T.name}</b> ${pips}${m ? ` <span class="muted">Metropolis: ${esc(v.players[m.pid].name)}</span>` : ''}<br>
+      <span class="muted">${lvl ? T.levels[lvl - 1] + ' · ' : ''}${gate}${lvl >= 3 ? ` · <b>${T.ability}:</b> ${T.abilityDesc}` : ` · Level 3: ${T.ability}`}</span>${others ? `<br><small>${others}</small>` : ''}</div>
+      ${lvl < 5 ? `<button class="btn small" data-act="hallUp" data-h="${k}" ${build && myTown && (p.wares[wk] || 0) >= cost ? '' : 'disabled'}>${T.levels[lvl]} ${cost ? WARES[wk].icon + '×' + cost : 'free'}</button>` : ''}</div>`;
+  }).join('');
+  return `<h3>⚔️ Knights &amp; Towns</h3>
+    <p class="muted" style="margin:0 0 6px">Raider ship: <b>${v.raid.pos}/${RAID_LEN}</b>. They attack with <b>${str}</b> (one per town) against <b>${tot}</b> active knight strength.${robberLocked(v) ? ' The bandit waits in the desert until the first attack.' : ''}</p>
+    <div class="row" style="margin-bottom:6px"><b class="grow">Your Knights (${ws.length}/6)</b><button class="btn small green" data-act="wardenMode" ${build && p.wardensLeft && (p.freeKnight || knightCount(v, me, 1) < 2) && hasRes(p.res, cK) && legalWardenSpots(v, me).length ? '' : 'disabled'}>+ ${p.freeKnight ? 'Place Free ' + KNIGHT_NAMES[p.freeKnight] : 'Recruit Knight ' + costHtml(cK)}</button></div>
+    ${wRows || '<p class="muted">No knights yet. Recruit one on an empty corner next to your road.</p>'}
+    <h3 style="margin-top:10px">City Improvements ${myTown ? '' : '<small class="muted">(needs a town)</small>'}</h3>
+    ${tracks}
+    <p style="margin:6px 0 2px"><b>Your commodities:</b> ${WARE_KEYS.map(k => `${WARES[k].icon} ${WARES[k].name} <b>${p.wares[k] || 0}</b>`).join(' · ')}</p>
+    <h3 style="margin-top:10px">Town Walls</h3>
+    <div class="row"><span class="grow muted">Each wall raises your hand limit on a 7 by 2 (yours is <b>${handLimit(v, me)}</b>). Up to ${WALL_MAX}.</span><button class="btn small green" data-act="wallMode" ${build && hasRes(p.res, costOf(v, me, 'wall')) && legalWalls(v, me).length ? '' : 'disabled'}>Build ${p.freeWall ? '(free)' : costHtml(COST.wall)}</button></div>
+    <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
+}
+function tkCards(v) {
+  const p = v.players[S.me], me = S.me, md = S.ui.md;
+  const mine = v.current === me;
+  const sub = md.pp;
+  if (sub) {
+    const C = PROG[sub];
+    const need = C.need;
+    let body = '', ok = true, args = {};
+    if (need === 'res' || need === 'any' || need === 'ware') {
+      const keys = need === 'res' ? RES : need === 'ware' ? WARE_KEYS : [...RES, ...WARE_KEYS];
+      body = `<div class="pickgrid">${keys.map(k => `<button class="pick ${md.k === k ? 'on' : ''}" ${RES.includes(k) ? `style="--rc:${RES_INFO[k].color}"` : ''} data-act="ppPick" data-k="${k}"><span class="ic">${RES.includes(k) ? resIcon(k, 20) : WARES[k].icon}</span>${RES.includes(k) ? RES_INFO[k].name : WARES[k].name}</button>`).join('')}</div>`;
+      ok = !!md.k; args = { res: md.k };
+    } else if (need === 'richer' || need === 'kplayer' || need === 'cplayer') {
+      const t = progTargets(v, me, sub) || [];
+      body = t.length ? `<div class="row" style="flex-wrap:wrap">${t.map(o => `<button class="btn ${md.t === o ? 'gold' : 'alt'}" data-act="ppTarget" data-t="${o}" style="border-left:6px solid ${v.players[o].color}">${esc(v.players[o].name)}</button>`).join('')}</div>` : '<p class="muted">Nobody to target right now.</p>';
+      ok = md.t !== undefined && md.t !== null; args = { target: md.t };
+    } else if (need === 'dice') {
+      const d = md.dice || (md.dice = [3, 4]);
+      body = `<div class="row" style="justify-content:center;gap:18px">${[0, 1].map(i => `<div style="text-align:center"><div class="muted">${i ? 'Red' : 'White'}</div><div class="row" style="gap:4px"><button class="btn small alt" data-act="ppDie" data-i="${i}" data-d="-1">−</button>${dieHtml(d[i], i === 1)}<button class="btn small alt" data-act="ppDie" data-i="${i}" data-d="1">+</button></div></div>`).join('')}</div><p class="muted" style="text-align:center">Total ${d[0] + d[1]}</p>`;
+      args = { dice: d };
+    }
+    return `<h3>${C.name}</h3><p>${C.desc}</p>${body}
+      <div class="row" style="margin-top:10px"><button class="btn green" data-act="ppGo" ${ok ? '' : 'disabled'} data-args='${esc(JSON.stringify(args))}'>Play</button><button class="btn alt small" data-act="ppBack">Back</button></div>`;
+  }
+  const list = p.prog.map(c => {
+    const C = PROG[c.type];
+    const can = mine && (C.preRoll ? v.phase === 'roll' : v.phase === 'main');
+    return `<div class="dev"><div class="art pc" style="--tc:${TK[C.track].color}">${WARES[TK[C.track].ware].icon}</div><div class="d"><b>${C.name}</b> <small style="color:${TK[C.track].color}">${TK[C.track].name}</small><br>${C.desc}</div>
+      <button class="btn small" data-act="ppOpen" data-c="${c.type}" ${can ? '' : 'disabled'}>Play</button></div>`;
+  }).join('');
+  const left = v.progLeft ? Object.entries(TK).map(([k, T]) => `<span style="color:${T.color}">${T.name} ${v.progLeft[k]}</span>`).join(' · ') : '';
+  return `<h3>📜 Progress Cards <small class="muted">(${p.prog.length}/${PROG_LIMIT})</small></h3>
+    ${p.trim ? `<p class="warn">You have more than ${PROG_LIMIT}. Discard one:</p><div class="row" style="flex-wrap:wrap">${p.prog.map(c => `<button class="btn small alt" data-act="trimGo" data-c="${c.type}">${PROG[c.type].name}</button>`).join('')}</div>` : ''}
+    ${list || '<p class="muted">No progress cards yet. When the event die shows a gate, players whose improvement in that color is high enough draw one.</p>'}
+    ${p.vpCards ? `<p>Point cards revealed: <b>${p.vpCards}</b></p>` : ''}
+    <div class="row" style="margin-top:8px"><span class="muted grow">Left: ${left}</span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
+}
 const MODALS = {
   over(v) {
     const ranked = v.players.slice().sort((a, b) => (b.vpTotal ?? b.vp) - (a.vpTotal ?? a.vp));
@@ -1066,10 +1173,11 @@ const MODALS = {
   },
   discard(v) {
     const need = v.discard[S.me], p = v.players[S.me];
-    const sel = S.ui.md.discard || (S.ui.md.discard = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
-    const tot = sumRes(sel);
+    const sel = S.ui.md.discard || (S.ui.md.discard = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0, yarn: 0, parchment: 0, steel: 0 });
+    const wk = isTK(v) ? WARE_KEYS : [];
+    const tot = sumRes(sel) + wk.reduce((a, k) => a + (sel[k] || 0), 0);
     return `<h3>The bandit strikes! Discard ${need} card${need > 1 ? 's' : ''}</h3>
-      <div class="stepgrid">${RES.map(k => stepper(k, sel[k], p.res[k], 'discStep', `<div class="have">have ${p.res[k]}</div>`)).join('')}</div>
+      <div class="stepgrid">${RES.map(k => stepper(k, sel[k], p.res[k], 'discStep', `<div class="have">have ${p.res[k]}</div>`)).join('')}${wk.map(k => wstepper(k, sel[k] || 0, p.wares[k] || 0)).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${need} selected</span><button class="btn" data-act="discardGo" ${tot === need ? '' : 'disabled'}>Discard</button></div>`;
   },
   steal(v) {
@@ -1114,15 +1222,18 @@ const MODALS = {
     md.tab = md.tab || 'players';
     md.give = md.give || {}; md.get = md.get || {};
     const tabs = `<div class="tptabs"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">Player Trade</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">Bank Trade</button></div>`;
-    const card = (k, n, act, dim, extra = '') => `<button class="rcard ${dim ? 'dim' : ''}" style="--rc:${RES_INFO[k].color};--bg:url(${hasArt(TILE_OF[k]) ? new URL(artUrl(TILE_OF[k]), location.href).href : ''})" data-act="${act}" data-k="${k}" ${dim ? 'disabled' : ''} aria-label="${RES_INFO[k].name}"><span class="rn">${n}</span><span class="ri">${resIcon(k, 34)}</span><span class="rl">${RES_INFO[k].name}</span>${extra}</button>`;
+    const card = (k, n, act, dim, extra = '') => !RES.includes(k) ? `<button class="rcard wcard ${dim ? 'dim' : ''}" style="--rc:${TK[WARES[k].hall].color}" data-act="${act}" data-k="${k}" ${dim ? 'disabled' : ''} aria-label="${WARES[k].name}"><span class="rn">${n}</span><span class="ri">${WARES[k].icon}</span><span class="rl">${WARES[k].name}</span>${extra}</button>` : `<button class="rcard ${dim ? 'dim' : ''}" style="--rc:${RES_INFO[k].color};--bg:url(${hasArt(TILE_OF[k]) ? new URL(artUrl(TILE_OF[k]), location.href).href : ''})" data-act="${act}" data-k="${k}" ${dim ? 'disabled' : ''} aria-label="${RES_INFO[k].name}"><span class="rn">${n}</span><span class="ri">${resIcon(k, 34)}</span><span class="rl">${RES_INFO[k].name}</span>${extra}</button>`;
     const slot = (k, n, act) => `<button class="rslot ${n ? 'on' : ''}" data-act="${act}" data-k="${k}" ${n ? '' : 'tabindex="-1"'}>${n ? n + (act ? ' <i>✕</i>' : '') : ''}</button>`;
     let rows, ok, okAct, title, hint;
     if (md.tab === 'bank') {
       const ratios = harborRatios(v, S.me);
+      const BK = isTK(v) ? [...RES, ...WARE_KEYS] : RES;
+      for (const k of BK) if (!RES.includes(k)) ratios[k] = bankRatio(v, S.me, k);
+      const hv = k => RES.includes(k) ? p.res[k] : (p.wares[k] || 0), bk = k => RES.includes(k) ? v.bank[k] : '∞';
       hint = 'Tap a card you have enough of to give, then tap the card you want.';
-      rows = `<div class="tprow"><span class="tplab">Give</span>${RES.map(k => `<div class="tpcol">${card(k, p.res[k], 'bgive', p.res[k] < ratios[k], `<span class="rr">${ratios[k]}:1</span>`)}${slot(k, md.bgive === k ? ratios[k] : 0, '')}</div>`).join('')}</div>
-        <div class="tprow"><span class="tplab">Get</span>${RES.map(k => `<div class="tpcol">${slot(k, md.bget === k ? 1 : 0, '')}${card(k, v.bank[k], 'bget', md.bgive === k || v.bank[k] < 1)}</div>`).join('')}</div>`;
-      ok = md.bgive && md.bget && md.bgive !== md.bget && p.res[md.bgive] >= ratios[md.bgive]; okAct = 'bankGo';
+      rows = `<div class="tprow"><span class="tplab">Give</span>${BK.map(k => `<div class="tpcol">${card(k, hv(k), 'bgive', hv(k) < ratios[k], `<span class="rr">${ratios[k]}:1</span>`)}${slot(k, md.bgive === k ? ratios[k] : 0, '')}</div>`).join('')}</div>
+        <div class="tprow"><span class="tplab">Get</span>${BK.map(k => `<div class="tpcol">${slot(k, md.bget === k ? 1 : 0, '')}${card(k, bk(k), 'bget', md.bgive === k || (RES.includes(k) && v.bank[k] < 1))}</div>`).join('')}</div>`;
+      ok = md.bgive && md.bget && md.bgive !== md.bget && hv(md.bgive) >= ratios[md.bgive]; okAct = 'bankGo';
     } else {
       const g = sumRes(md.give), w = sumRes(md.get);
       hint = g && w ? 'Offer goes to everyone. The first to accept trades with you.' : w ? 'Leave Give empty and they will name a price.' : g ? 'Leave Get empty and they will say what they would give.' : 'Top row: tap your cards to give. Bottom row: tap the cards you want.';
@@ -1138,7 +1249,8 @@ const MODALS = {
     const sel = S.ui.md.gold || (S.ui.md.gold = { timber: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
     const tot = sumRes(sel);
     const tre = (v.log.slice(-4).some(e => e.t && e.t.includes('sunken treasure')));
-    return `<h3>${tre && hasArt('treasure_chest') ? AIMG('treasure_chest', 'h3img') : '💰'} ${tre ? 'Sunken Treasure' : 'Gold Vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
+    const aq = v.goldWhy && v.goldWhy[S.me] === 'aqueduct';
+    return `<h3>${tre && hasArt('treasure_chest') ? AIMG('treasure_chest', 'h3img') : aq ? '⛲' : '💰'} ${tre ? 'Sunken Treasure' : aq ? 'Waterworks' : 'Gold Vein'}! Pick ${n} resource${n > 1 ? 's' : ''}</h3>
       <div class="stepgrid">${RES.map(k => stepper(k, sel[k], Math.min(v.bank[k], sel[k] + n - tot), 'goldStep')).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="grow">${tot} / ${n}</span><button class="btn green" data-act="goldGo" ${tot === n ? '' : 'disabled'}>Take</button></div>`;
   },
@@ -1146,6 +1258,7 @@ const MODALS = {
     return `<h3>Game Log</h3><div class="logfull">${v.log.filter(e => !e.quiet).slice().reverse().map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('')}</div><button class="btn alt small" data-act="closeModal">Close</button>`;
   },
   cards(v) {
+    if (isTK(v)) return tkCards(v);
     const p = v.players[S.me];
     const mine = v.current === S.me;
     const icon = { militia: '⚔️', landmark: '🏛️', roadwork: '🛤️', windfall: '🎁', monopoly: '💰' };
@@ -1181,13 +1294,12 @@ const MODALS = {
     add('🏠', 'Villages (1 pt each)', blds.filter(b => b.type === 'village').length);
     add('🏘️', 'Towns (2 pts each)', blds.filter(b => b.type === 'town').length);
     add('🂠', 'Resource cards in hand', q.resCount);
-    add('📜', 'Fortune cards (hidden)', q.devCount);
-    add('⚔️', 'Militia played', q.knights);
+    if (!isTK(v)) { add('📜', 'Fortune cards (hidden)', q.devCount); add('⚔️', 'Militia played', q.knights); }
     add('🛣️', 'Longest road length', q.longest || 0);
     if (v.longestRoad === q.id) add('🏅', 'Longest Highway', '+2 pts');
     if (v.largestArmy === q.id) add('🏅', 'Largest Militia', '+2 pts');
     if (q.charters && q.charters.length) add('🏴', 'New isles settled', `+${q.charters.length} pts`);
-    if (v.options.wardens) { add('🪖', 'Rallied warden strength', defenseOf(v, q.id)); if (q.shields) add('🛡️', 'Realm Shields', `+${q.shields} pts`); if (q.wares) add('🧶', 'Wares (Yarn · Parchment · Steel)', `${q.wares.yarn} · ${q.wares.parchment} · ${q.wares.steel}`); const pal = Object.values(v.buildings).filter(b => b.owner === q.id && b.wall).length; if (pal) add('🪵', 'Palisades (hand limit ' + (7 + 2 * pal) + ')', pal); }
+    if (v.options.wardens) { add('⚔️', 'Active knight strength', defenseOf(v, q.id)); if (q.shields) add('🛡️', 'Defender of the Realm', `+${q.shields} pts`); add('🏛️', 'Improvements (Trade · Politics · Science)', `${q.halls.market} · ${q.halls.guard} · ${q.halls.scholar}`); for (const k in v.metro || {}) if (v.metro[k] && v.metro[k].pid === q.id) add('🏙️', `${TK[k].name} Metropolis`, '+2 pts'); if (v.merchant && v.merchant.pid === q.id) add('🧑‍💼', 'The Trader', '+1 pt'); if (q.vpCards) add('📜', 'Point cards', `+${q.vpCards} pts`); add('📜', 'Progress cards', q.progCount || 0); if (q.wares) add('🧵', 'Cloth · Paper · Coin', `${q.wares.yarn} · ${q.wares.parchment} · ${q.wares.steel}`); const pal = Object.values(v.buildings).filter(b => b.owner === q.id && b.wall).length; if (pal) add('🏰', 'Town walls (hand limit ' + (7 + 2 * pal) + ')', pal); }
     if (v.options.caravans) { add('🪙', 'Coins', q.coins); if (v.purse === q.id) add('👛', 'Golden Purse', '+1 pt'); if (v.caravanMaster === q.id) add('🐪', 'Caravan Master', '+1 pt'); }
     if (v.options.fleets) { if (q.rescues) add('🛟', 'Crews rescued', `+${q.rescues} pts`); if (v.cartographer === q.id) add('🧭', 'Cartographer', '+2 pts'); if (q.swift) add('💨', 'Swift Sails', 'Fitted'); }
     if (v.options.isles) { add('🧵', 'Cloth (2 = 1 pt)', q.cloth); add('🗼', 'Lighthouse stages', `${q.light}/4`); }
@@ -1209,6 +1321,7 @@ const MODALS = {
       <div class="row" style="margin-top:8px"><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
   },
   realm(v) {
+    if (isTK(v)) return tkRealm(v);
     const p = v.players[S.me], me = S.me;
     const build = canBuildNow(v), mainMine = v.phase === 'main' && v.current === me;
     const str = raidStrength(v), tot = v.players.reduce((a, q) => a + defenseOf(v, q.id), 0);
@@ -1249,7 +1362,7 @@ const MODALS = {
   menu(v) {
     const code = S.role === 'host' ? H.lobby.code : S.role === 'client' ? C.code : null;
     return `<h3>Menu</h3>
-      <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Voyages' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · Goal: ${v.options.vpToWin} pts</p>
+      <p style="margin:0 0 6px"><b>${v.options.voyages ? '⛵ Seafolk' : '🏝️ Classic'}</b>${EXPANSIONS.filter(x => v.options[x.id]).map(x => ` · ${x.icon} ${x.name}`).join('')} · Goal: ${v.options.vpToWin} pts</p>
       ${code ? `<p>Game code: <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b></p>` : ''}
       ${IOS ? '' : `<div class="row" style="margin-bottom:8px"><span class="grow">Full Screen <span class="muted">(hides the phone's status bar)</span></span><div class="seg"><button class="${S.settings.full ? 'on' : ''}" data-act="full" data-v="1">On</button><button class="${!S.settings.full ? 'on' : ''}" data-act="full" data-v="0">Off</button></div></div>`}
       <div class="row" style="margin-bottom:8px"><span class="grow">Sound</span><div class="seg"><button class="${S.settings.sound ? 'on' : ''}" data-act="sound" data-v="1">On</button><button class="${!S.settings.sound ? 'on' : ''}" data-act="sound" data-v="0">Off</button></div></div>
@@ -1280,7 +1393,7 @@ const MODALS = {
     <p><b>Fortune cards:</b> Militia (move the bandit), Roadwork (2 free roads), Windfall (take 2 resources), Market Corner (take everyone's cards of one type), Landmark (+1 hidden point). One card per turn, not on the turn you buy it.</p>
     <p><b>Bonuses (2 pts each):</b> Longest Highway (5+ continuous roads) and Largest Militia (3+ Militia played).</p>
     <p><b>5–6 players:</b> the Great Isle map, a bigger bank and deck, and an extra build phase after each turn.</p>
-    <p><b>⛵ Voyages:</b> Ships ${costHtml(COST.ship)} sail along water edges from your village or another ship (roads and ships only connect at your own buildings). Settling a new outer isle earns an Explorer's Charter (+1 point). Building next to the Mist reveals what's there, and land discoveries give you a free card. Gold Veins pay any resource you choose. On a 7 you may move the bandit or the Sea Raider; the raider blocks new ships beside it and robs ship owners. Longest Highway counts roads and ships together.</p>
+    <p><b>⛵ Seafolk:</b> Ships ${costHtml(COST.ship)} sail along water edges from your village or another ship (roads and ships only connect at your own buildings). Settling a new outer isle earns an Explorer's Charter (+2 points). In setup you may launch a ship instead of a road. Building next to the Mist reveals what's there, and land discoveries give you a free card. Gold Veins pay any resource you choose. On a 7 you may move the bandit or the Sea Raider; the raider blocks new ships beside it and robs ship owners. Longest Highway counts roads and ships together.</p>
     <p><b>The bandit:</b> see <button class="btn tiny alt" data-act="xinfo" data-x="bandit">The Bandit</button></p>
     <p><b>Expansions:</b> each one adds new pieces and ways to score. Tap one to see how it works.</p>
     <div class="row wrap">${EXPANSIONS.map(x => `<button class="btn tiny alt" data-act="xinfo" data-x="${x.id}">${x.icon} ${x.name}</button>`).join('')}</div>
@@ -1390,13 +1503,22 @@ const ACT = {
   zoomIn: () => { const f = boardFit(); zoomAt(f.L + (f.W - f.L - f.R) / 2, f.T + (f.H - f.T - f.B) / 2, 1.3); },
   zoomOut: () => { const f = boardFit(); zoomAt(f.L + (f.W - f.L - f.R) / 2, f.T + (f.H - f.T - f.B) / 2, 1 / 1.3); },
   zoomReset: () => { S.ui.zoom = { k: 1, x: 0, y: 0 }; applyZoom(); },
-  discStep: el => { const k = el.dataset.k, d = +el.dataset.d, sel = S.ui.md.discard; const have = S.view.players[S.me].res[k]; sel[k] = Math.max(0, Math.min(have, sel[k] + d)); renderModal(); },
+  discStep: el => { const k = el.dataset.k, d = +el.dataset.d, sel = S.ui.md.discard; const pp = S.view.players[S.me]; const have = RES.includes(k) ? pp.res[k] : (pp.wares[k] || 0); sel[k] = sel[k] || 0; sel[k] = Math.max(0, Math.min(have, sel[k] + d)); renderModal(); },
   discardGo: () => { const res = S.ui.md.discard; S.ui.md = {}; send({ type: 'discard', res }); },
   stealGo: el => { const { hex } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'moveBandit', hex, target: +el.dataset.t }); },
   respond: el => { S.ui.counter = null; send({ type: 'respondTrade', id: S.view.offer.id, accept: el.dataset.a === '1' }); },
   confirmTrade: el => send({ type: 'confirmTrade', id: S.view.offer.id, with: +el.dataset.w }),
   cancelOffer: () => send({ type: 'cancelTrade' }),
   tradeTab: el => { S.ui.md.tab = el.dataset.t; renderModal(); },
+  kMove: el => { S.ui.modal = null; S.ui.mode = 'kmove'; S.ui.kFrom = +el.dataset.at; renderModal(); renderGame(); },
+  ppOpen: el => { S.ui.md = { pp: el.dataset.c }; const C = PROG[el.dataset.c]; if (!C.need || ['merchant', 'bandit', 'edge', 'knight', 'hex2'].includes(C.need)) { S.ui.modal = null; S.ui.md = {}; renderModal(); return send({ type: 'playProg', card: el.dataset.c }); } renderModal(); },
+  ppPick: el => { S.ui.md.k = el.dataset.k; renderModal(); },
+  ppTarget: el => { S.ui.md.t = +el.dataset.t; renderModal(); },
+  ppDie: el => { const d = S.ui.md.dice, i = +el.dataset.i; d[i] = Math.min(6, Math.max(1, d[i] + +el.dataset.d)); renderModal(); },
+  ppBack: () => { S.ui.md = {}; renderModal(); },
+  ppGo: el => { const card = S.ui.md.pp, args = JSON.parse(el.dataset.args || '{}'); S.ui.modal = null; S.ui.md = {}; renderModal(); send({ type: 'playProg', card, ...args }); },
+  trimGo: el => { send({ type: 'trimProg', card: el.dataset.c }); setTimeout(renderModal, 60); },
+  cancelPick: () => send({ type: 'cancelPick' }),
   tgAdd: el => { const md = S.ui.md, k = el.dataset.k; const have = S.view.players[S.me].res[k]; md.give[k] = Math.min(have, (md.give[k] || 0) + 1); md.get[k] = 0; sfx('card'); renderModal(); },
   tgSub: el => { const md = S.ui.md, k = el.dataset.k; md.give[k] = Math.max(0, (md.give[k] || 0) - 1); renderModal(); },
   tkAdd: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.min(9, (md.get[k] || 0) + 1); md.give[k] = 0; sfx('card'); renderModal(); },
@@ -1469,4 +1591,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   } catch (e) { console.error(e); clearSession(); }
   render();
 })();
-window.__hx = { S, H, C, apply, send, renderGame };
+window.__hx = { S, H, C, apply, send, renderGame, refresh: () => { refreshHostView(); renderGame(); } };

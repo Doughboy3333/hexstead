@@ -662,7 +662,11 @@ export function renderBoard(view, ui) {
     if (pal) out += `<g class="${wallGhost ? 'ghost' : ''}" ${wallGhost ? 'opacity=".8"' : ''}>${pal.back}</g>`;
     out += `<g data-i="${bd.type}:${vid}">${bd.type === 'town' ? town(v.x * S, v.y * S, colorOf(bd.owner), cls) : village(v.x * S, v.y * S, colorOf(bd.owner), cls)}</g>`;
     if (pal) out += `<g ${wallGhost ? 'opacity=".8"' : ''}>${pal.front}</g>`;
+    if (bd.metro) { const mc = { market: '#d9a520', guard: '#2f6fc9', scholar: '#3d9b48' }[bd.metro]; const mx = v.x * S + 26, my = v.y * S - 58;
+      out += `<g data-i="${bd.type}:${vid}"><line x1="${mx}" y1="${my}" x2="${mx}" y2="${my + 44}" stroke="#3a2a18" stroke-width="4"/><path d="M${mx} ${my} L${mx + 30} ${my + 8} L${mx} ${my + 18} Z" fill="${mc}" stroke="#fff" stroke-width="2"/><circle cx="${mx}" cy="${my}" r="4" fill="#f2c14e"/></g>`; }
   }
+  if (view.merchant) { const mh = b.hexes[view.merchant.hex]; const mx = mh.x * S - 58, my = mh.y * S - 30, mc = colorOf(view.merchant.pid);
+    out += `<g data-i="trader" filter="url(#f-soft)"><ellipse cx="${mx}" cy="${my + 34}" rx="20" ry="7" fill="rgba(0,0,0,.35)"/><path d="M${mx - 16} ${my + 34} Q${mx - 18} ${my + 4} ${mx} ${my + 2} Q${mx + 18} ${my + 4} ${mx + 16} ${my + 34} Z" fill="${mc}" stroke="#2a1d10" stroke-width="2.5"/><circle cx="${mx}" cy="${my - 8}" r="11" fill="#e9c9a0" stroke="#2a1d10" stroke-width="2.5"/><path d="M${mx - 13} ${my - 12} Q${mx} ${my - 30} ${mx + 13} ${my - 12} Z" fill="#6b3f1d" stroke="#2a1d10" stroke-width="2"/><rect x="${mx + 8}" y="${my + 12}" width="14" height="11" rx="2" fill="#c9961f" stroke="#2a1d10" stroke-width="2"/></g>`; }
   // wardens
   const wd = Object.entries(view.wardens || {}).map(([vid, w]) => [+vid, w]).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
   for (const [vid, w] of wd) {
