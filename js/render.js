@@ -332,15 +332,16 @@ function decoration(terrain, seed) {
 // ---------- geometry ----------
 // The board frame: one hexagon (sides parallel to the tile corners' directions) around every hex, like a printed sea frame.
 const FRAME_PAD = 0, FRAME_EDGE = 42;
-// Boards with no sea tiles (Classic) get one ring of open-water hexes around the land, so the frame holds whole hexes only.
+// Land on the map edge gets one ring of open-water hexes around the land, so the frame holds whole hexes only.
 const ringCache = new WeakMap();
 function seaHexes(board) {
   const key = board.hexes, hit = ringCache.get(key);
   if (hit && hit.flat === FLAT) return hit.list;
   let list = [];
-  if (!board.hexes.some(h => h.terrain === 'sea')) {
+  {
+    // any land hex on the map edge gets open water beyond it (Classic: the whole ring; Seafolk: gaps in the printed sea)
     const have = new Set(board.hexes.map(h => `${Math.round(h.x * 10)},${Math.round(h.y * 10)}`)), add = new Map(), R3 = Math.sqrt(3);
-    for (const h of board.hexes) for (let k = 0; k < 6; k++) {
+    for (const h of board.hexes) if (h.terrain !== 'sea') for (let k = 0; k < 6; k++) {
       const a = (Math.PI / 180) * (60 * k + (FLAT ? 30 : 0)), x = h.x + R3 * Math.cos(a), y = h.y + R3 * Math.sin(a), id = `${Math.round(x * 10)},${Math.round(y * 10)}`;
       if (!have.has(id) && !add.has(id)) add.set(id, { x, y, terrain: 'sea', ring: true });
     }

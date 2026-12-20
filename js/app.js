@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.1.0';
+const VERSION = '5.1.1';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -875,30 +875,22 @@ function animateZoom(to, ms = 480) {
   setTimeout(() => { if (S.ui.camCommit && !S.ui.gesturing) { S.ui.camCommit = false; committed = null; applyZoom(); } }, ms + 60);
 }
 function followAction(v, entries) {
+  // Slide the camera over other players' builds and moves, keeping the player's own zoom level.
   if (!S.settings.follow || S.ui.gesturing || S.screen !== 'game' || !document.getElementById('zoomer')) return;
-  const me = S.me;
-  if (entries.some(e => e.kind === 'turn' && e.pid === me) || (v.phase === 'setup' && v.current === me)) {
-    if (S.ui.followed) { S.ui.followed = false; animateZoom({ k: 1, x: 0, y: 0 }); }
-    return;
-  }
+  const me = S.me, z = S.ui.zoom;
+  if (z.k <= 1.001) return; // whole board already in view
   if (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000) return;
   const e = [...entries].reverse().find(x => (x.pid !== undefined ? x.pid !== me : x.to !== undefined ? x.to !== me : x.kind === 'bandit') && (x.v !== undefined || x.e !== undefined || x.hex !== undefined));
   if (!e) return;
   const B = v.board, hs = e.v !== undefined ? B.vertices[e.v].hexes : e.e !== undefined ? B.edges[e.e].hexes : [e.hex];
   const pts = hs.map(h => hexCenterOnScreen(h)).filter(Boolean);
   if (!pts.length) return;
-  const zw = document.getElementById('zoomer'), R = zw.getBoundingClientRect(), z = S.ui.zoom;
+  const zw = document.getElementById('zoomer'), R = zw.getBoundingClientRect();
   const px = pts.reduce((a, p) => a + p.x, 0) / pts.length - R.left, py = pts.reduce((a, p) => a + p.y, 0) / pts.length - R.top;
-  const p0x = (px - z.x) / z.k, p0y = (py - z.y) / z.k, K = 1.7, W = zw.clientWidth, H = zw.clientHeight;
-  const to = { k: K, x: Math.min(0, Math.max(W - W * K, W / 2 - p0x * K)), y: Math.min(0, Math.max(H - H * K, H / 2 - p0y * K)) };
-  S.ui.followed = true;
-  animateZoom(to);
-  // after a short look, pull back out so the whole board is visible again
-  clearTimeout(S.ui.followBack);
-  S.ui.followBack = setTimeout(() => {
-    if (!S.ui.followed || S.ui.gesturing || (S.ui.userZoomAt && Date.now() - S.ui.userZoomAt < 6000)) return;
-    S.ui.followed = false; animateZoom({ k: 1, x: 0, y: 0 });
-  }, 1800);
+  const W = zw.clientWidth, H = zw.clientHeight;
+  if (px > W * 0.2 && px < W * 0.8 && py > H * 0.2 && py < H * 0.8) return; // already comfortably on screen
+  const K = z.k, p0x = (px - z.x) / K, p0y = (py - z.y) / K;
+  animateZoom({ k: K, x: Math.min(0, Math.max(W - W * K, W / 2 - p0x * K)), y: Math.min(0, Math.max(H - H * K, H / 2 - p0y * K)) });
 }
 function applyZoom() {
   const z = S.ui.zoom, svg = document.querySelector('#zoomer svg');
