@@ -861,3 +861,98 @@ body:has(#modal:not(.hidden)) .turnban { display: none; }
   .game.ref .botleft { bottom: calc(5px + var(--sab)); }
 }
 @media (orientation: portrait) { .game.ref .logdock { width: calc(100% - 12px - var(--sal) - var(--sar)) !important; } }
+
+/* ============ v4.4 reference panels and bottom bar ============ */
+.game.ref { --tph: clamp(54px, 18vh, 92px); }
+.game.ref .topbar { height: var(--tph); top: calc(3px + var(--sat)); gap: 6px; padding: 0; background: none; box-shadow: none; align-items: stretch; }
+.game.ref .topbar .players { display: flex; gap: 6px; height: 100%; padding: 0; background: none !important; box-shadow: none !important; }
+.game.ref .topbar .pchip.pp { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: 0; max-width: 300px; height: 100%; display: flex; align-items: stretch; cursor: pointer; border-radius: 6px; overflow: hidden;
+  background: #23272c; box-shadow: 0 4px 12px rgba(0,0,0,.5), inset 0 0 0 1.5px rgba(255,255,255,.12); color: #fff; }
+.game.ref .topbar .pchip.pp.cur { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc) 70%, #fff), 0 0 16px color-mix(in srgb, var(--pc) 80%, #fff), 0 4px 12px rgba(0,0,0,.5); }
+.game.ref .topbar .pchip.pp .av { flex: 0 0 auto; width: calc(var(--tph) * .86); height: 100%; display: block; background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 90%, #fff 10%), color-mix(in srgb, var(--pc) 70%, #000)); position: relative; }
+.game.ref .topbar .pchip.pp .av .portrait, .game.ref .topbar .pchip.pp .av svg, .game.ref .topbar .pchip.pp .av img { width: 100% !important; height: 100% !important; object-fit: cover; object-position: 50% 15%; border-radius: 0; background: none !important; box-shadow: none !important; }
+.game.ref .topbar .pchip.pp .pbody { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; }
+.game.ref .topbar .pchip.pp .pn { grid-column: 1 / -1; padding: 2px 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 85%, #000 15%), color-mix(in srgb, var(--pc) 60%, #000)); font: 800 clamp(10px, 3.2vh, 14px)/1.15 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+.game.ref .topbar .pchip.pp .pgrid { display: grid; grid-template-columns: auto auto; align-content: center; gap: 1px 6px; padding: 2px 4px 2px 6px; font: 800 clamp(10px, 3.4vh, 15px)/1 system-ui, sans-serif; }
+.game.ref .topbar .pchip.pp .pgrid i { font-style: normal; display: inline-flex; align-items: center; gap: 2px; }
+.game.ref .topbar .pchip.pp .pgrid .sti { width: clamp(10px, 3.4vh, 15px); height: clamp(10px, 3.4vh, 15px); }
+.game.ref .topbar .pchip.pp .vp { position: static; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 6px 0 2px; color: color-mix(in srgb, var(--pc) 75%, #fff); text-shadow: none; }
+.game.ref .topbar .pchip.pp[style*="#f1ede2"] .vp { color: #e9e2cf; }
+.game.ref .topbar .pchip.pp .vp b { font: 900 clamp(15px, 5.4vh, 26px)/1 var(--serif); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.game.ref .topbar .pchip.pp .vp .tro { width: clamp(12px, 4vh, 20px); height: clamp(12px, 4vh, 20px); }
+.game.ref .topbar .dice { align-self: center; }
+/* 5-6 players: hide the portrait so the panels still fit */
+.game.ref .topbar .players:has(.pchip:nth-child(5)) .pchip.pp .av { width: calc(var(--tph) * .62); }
+@media (max-width: 760px) { .game.ref .topbar .players:has(.pchip:nth-child(5)) .pchip.pp .av { display: none; } }
+/* full-width dark bottom bar with the resources centered */
+.game.ref .handcol.resbar { left: 0 !important; right: 0 !important; bottom: 0 !important; max-width: none !important; width: auto !important; height: calc(var(--barh) + var(--sab)) !important; justify-content: center; border-radius: 0 !important;
+  padding: 0 calc(var(--sar) + 5.7 * var(--abw) + 34px) var(--sab) calc(var(--sal) + 2 * var(--barh) + 30px) !important;
+  background: linear-gradient(180deg, #3a3d42, #1f2124) !important; box-shadow: 0 -2px 10px rgba(0,0,0,.45), inset 0 1.5px 0 rgba(255,255,255,.14) !important; }
+.game.ref .resbar .rc { padding: 0 7px !important; }
+.game.ref .botleft { bottom: calc(4px + var(--sab)); }
+.game.ref .botleft .menub { background: linear-gradient(180deg, #f2c14e, #c88a1c); color: #3a2612; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.5); height: calc(var(--barh) + 6px); width: calc(var(--barh) + 6px); margin-top: -6px; }
+.game.ref .botleft .helpb { width: var(--barh); height: var(--barh); margin-top: 0; font-size: 17px; color: #3a2612; }
+.game.ref .actions { bottom: calc(4px + var(--sab)); }
+.game.ref .logdock { bottom: calc(var(--barh) + 6px + var(--sab)) !important; }
+.game.ref .topstrip { bottom: calc(var(--abw) + 10px + var(--sab)); }
+@media (orientation: portrait) { .game.ref .handcol.resbar { padding: 0 6px var(--sab) !important; bottom: calc(var(--abw) + 10px + var(--sab)) !important; height: var(--barh) !important; } .game.ref .topbar { height: auto; } .game.ref .topbar .players { flex-wrap: wrap; } .game.ref .topbar .pchip.pp { flex: 1 1 45%; height: 60px; } }
+.game.ref .topbar .pchip.pp .av { width: calc(var(--tph) * .86) !important; height: 100% !important; grid-row: auto !important; border-radius: 0 !important; box-shadow: none !important; display: block !important; overflow: hidden; }
+.game.ref .topbar .pchip.pp .av .portrait, .game.ref .topbar .pchip.pp .av svg, .game.ref .topbar .pchip.pp .av img { width: 100% !important; height: 100% !important; border-radius: 0 !important; }
+.game.ref .topbar .pchip.pp .pn { grid-row: 1 !important; grid-column: 1 / -1 !important; text-decoration: none; }
+.game.ref .topbar .pchip.pp .pn::after { content: none; }
+.game.ref .topbar .pchip.pp .pgrid { grid-row: 2 !important; grid-column: 1 !important; }
+.game.ref .topbar .pchip.pp .vp { grid-row: 2 !important; grid-column: 2 !important; font-size: inherit !important; }
+.game.ref .topbar .players:has(.pchip:nth-child(5)) .pchip.pp .av { width: calc(var(--tph) * .62) !important; }
+@media (max-width: 760px) { .game.ref .topbar .players:has(.pchip:nth-child(5)) .pchip.pp .av { display: none !important; } }
+/* v4.4 trade screen (reference template: tabs, give row over get row, Hide / Clear / Confirm rail on the right) */
+#modal .card.m-trade { max-width: min(900px, calc(100vw - var(--sal) - var(--sar) - 12px)); width: 100%; padding: 0; background: #26282c; border: 1px solid #44474d; border-radius: 10px; color: #eee; overflow: hidden; max-height: calc(100% - 10px); }
+.tpanel { display: flex; height: 100%; }
+.tpmain { flex: 1; min-width: 0; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.tptabs { display: flex; gap: 0; background: #1b1c1f; border-radius: 7px; padding: 3px; border-bottom: 1px solid #44474d; }
+.tptabs button { flex: 1; background: none; border: 0; color: #e8e8e8; font: 800 clamp(13px, 4.2vh, 18px)/1 var(--serif); padding: 8px 4px; border-radius: 5px; }
+.tptabs button.on { background: #505359; box-shadow: inset 0 0 0 1.5px #f2c14e; color: #fff; }
+.tphint { font-size: 12px; color: #b9bcc2; text-align: center; min-height: 14px; }
+.tprow { display: flex; gap: clamp(4px, 1.4vw, 12px); align-items: center; justify-content: center; }
+.tplab { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 11px/1 var(--serif); letter-spacing: .12em; text-transform: uppercase; color: #9a9da3; }
+.tpcol { display: flex; flex-direction: column; gap: 4px; align-items: center; flex: 0 1 92px; min-width: 0; }
+.rcard { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 27vh; border-radius: 9px; border: 3px solid var(--rc); background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.5), rgba(255,255,255,0) 62%), var(--bg) center / cover, var(--rc); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35), 0 3px 6px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 0; color: #fff; cursor: pointer; }
+.rcard .ri { filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); display: flex; }
+.rcard .ri svg, .rcard .ri img { width: clamp(26px, 9vh, 44px); height: clamp(26px, 9vh, 44px); }
+.rcard .rn { position: absolute; top: 3px; left: 4px; font: 900 clamp(13px, 4.4vh, 20px)/1 var(--serif); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.rcard .rr { position: absolute; top: 3px; right: 4px; font: 800 11px/1 var(--serif); background: rgba(0,0,0,.6); padding: 2px 4px; border-radius: 4px; }
+.rcard .rl { position: absolute; bottom: 2px; left: 0; right: 0; font: 700 10px/1.2 var(--serif); text-shadow: 0 1px 2px #000; background: rgba(0,0,0,.35); }
+.rcard.dim { filter: grayscale(1) brightness(.6); cursor: default; }
+.rslot { width: 100%; height: clamp(18px, 7vh, 30px); border: 1.5px dashed #777b82; border-radius: 6px; background: transparent; color: #fff; font: 900 clamp(12px, 4vh, 17px)/1 var(--serif); padding: 0; }
+.rslot.on { border-style: solid; border-color: #f2c14e; background: rgba(242,193,78,.18); }
+.tprail { width: clamp(54px, 9vw, 76px); background: #1b1c1f; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 8px; }
+.trb { flex: 0 1 64px; min-height: 40px; border-radius: 8px; border: 1px solid #44474d; background: #303237; color: #eee; font: 900 26px/1 sans-serif; display: flex; align-items: center; justify-content: center; }
+.trb.x { color: #e5534b; } .trb.ok { color: #4cc35a; } .trb:disabled { color: #6b6e74; }
+@media (max-height: 340px) { .tptabs button { padding: 6px 4px; } .rcard .rl { display: none; } .tphint { display: none; } }
+/* v4.4: no status pill (prompts ride on the log line), dice under the active player, raider counters */
+.game.ref .topstrip { display: none !important; }
+.game.ref .topbar .dice { position: absolute; top: calc(100% + 5px); left: 8px; display: flex; gap: 5px; align-self: auto; transition: left .25s ease; pointer-events: none; }
+.game.ref .topbar .dice:empty { display: none; }
+.game.ref .topbar .dice .die { width: clamp(20px, 7vh, 30px); height: clamp(20px, 7vh, 30px); }
+.game.ref .raidbox { position: absolute; top: calc(100% + 6px); left: calc(var(--sal) + 6px); }
+.game.ref .raidbox:empty { display: none; }
+.rbx { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; background: none; border: 0; padding: 0; color: #fff; font: 700 10.5px/1 var(--serif); text-shadow: 0 1px 2px #000; }
+.rbx .rtrack { display: flex; align-items: center; gap: 2px; background: rgba(20,22,26,.78); padding: 3px 4px; border-radius: 12px; }
+.rbx .rtrack i { width: 9px; height: 9px; border-radius: 50%; background: #e9e2cf; opacity: .55; }
+.rbx .rtrack i.on { background: #e5534b; opacity: 1; }
+.rbx .rtrack em { margin-left: 3px; display: flex; font-style: normal; }
+.rbx .rtrack .rsimg { height: 18px; }
+.rbx.hot .rtrack { box-shadow: 0 0 0 1.5px #e5534b, 0 0 10px #e5534b; }
+.rbx .rrow { display: flex; align-items: center; gap: 4px; background: rgba(20,22,26,.78); padding: 1px 7px 1px 1px; border-radius: 10px; }
+.rbx .hx { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; background: #23272c; border: 1.5px solid #e9e2cf; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); font: 900 11px/1 var(--serif); }
+.rbx .hx.r { background: #7a1f1a; }
+.game.ref .logdock .lprompt { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; padding: 3px 4px 3px 10px; border-radius: 9px; background: rgba(30,24,10,.88); box-shadow: inset 0 0 0 1.5px #f2c14e, 0 3px 8px rgba(0,0,0,.4); color: #fff3cf; font-size: 12px; line-height: 1.25; }
+.game.ref .logdock .lprompt b { color: #f6cf62; white-space: nowrap; }
+.game.ref .logdock .lprompt .sub { color: #e8dcc0; font-size: 11px; flex: 1; }
+.game.ref .logdock .lprompt .btn { margin-left: auto; }
+.game.ref .logdock .lgoal { display: inline-flex; align-items: center; gap: 2px; color: #f6cf62; font: 900 11px/1 var(--serif); padding-right: 6px; margin-right: 2px; border-right: 1px solid rgba(255,255,255,.2); align-self: center; white-space: nowrap; }
+.game.ref .logdock .lgoal .tro { width: 13px; height: 13px; }
+@media (orientation: portrait) { .game.ref .topbar .dice { position: static; } .game.ref .raidbox { top: auto; bottom: calc(-1 * var(--barh) - 30px); } }
+.game.ref .raidbox { left: 0; top: calc(100% + clamp(20px, 7vh, 30px) + 10px); }
+.rslot i { font-style: normal; font-size: .7em; opacity: .7; margin-left: 4px; }
+@media (orientation: portrait) { .game.ref .logdock { bottom: calc(var(--abw) + var(--barh) + 20px + var(--sab)) !important; } }
+.game.ref .logdock .lprompt { width: fit-content; max-width: 100%; } .game.ref .logdock .lprompt:not(:has(b)) { padding: 2px; background: none; box-shadow: none; }

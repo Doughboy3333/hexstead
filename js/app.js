@@ -12,7 +12,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '4.3.0';
+const VERSION = '4.4.0';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -116,6 +116,8 @@ const XHELP = {
     ${XROW('lighthouse_4', '🗼', 'The Lighthouse', 'Your own wonder, built in 4 stages from the Deck panel. You need a village or town on a harbor. Each stage has its own cost; once all 4 are done it is lit for +2 points, and the first lighthouse lit in the game earns +1 more.')}`,
 };
 // tiny stat icons for the top player bar
+const ICO_SWORD = '<svg class="sti" viewBox="0 0 16 16"><path d="M8 1 L9.3 3 V10 H6.7 V3 Z" fill="#e8eef5" stroke="#2a1d10" stroke-width=".7"/><rect x="4.5" y="10" width="7" height="1.6" rx=".6" fill="#c9a04a" stroke="#2a1d10" stroke-width=".6"/><rect x="7.2" y="11.6" width="1.6" height="3" fill="#6d4a2a"/></svg>';
+const ICO_TROPHY = '<svg class="tro" viewBox="0 0 20 20"><path d="M5 2 H15 V6 Q15 11 10 12 Q5 11 5 6 Z" fill="currentColor" stroke="rgba(0,0,0,.45)" stroke-width=".8"/><path d="M5 4 H2.5 Q2.5 8 5.5 8.5 M15 4 H17.5 Q17.5 8 14.5 8.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="12" width="2" height="3" fill="currentColor"/><rect x="6" y="15" width="8" height="2.6" rx=".6" fill="currentColor" stroke="rgba(0,0,0,.45)" stroke-width=".8"/></svg>';
 const ICO_CARDS = '<svg class="sti" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="8" height="11" rx="1.5" fill="#d9cfb8" stroke="#3a2612" stroke-width="1" transform="rotate(-12 5.5 9)"/><rect x="6" y="2" width="8" height="11" rx="1.5" fill="#fff8e6" stroke="#3a2612" stroke-width="1" transform="rotate(8 10 7.5)"/></svg>';
 const ICO_ROAD = '<svg class="sti" viewBox="0 0 16 16"><path d="M5 15 L7 1 H9 L11 15 Z" fill="#6d5a44" stroke="#2a1d10" stroke-width=".8"/><path d="M8 2.5 V5 M8 7 V9.5 M8 11.5 V14" stroke="#ffe39a" stroke-width="1.1"/></svg>';
 const ICO_FORT = '<svg class="sti" viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="1.6" fill="#6b3f8a" stroke="#ffe6a8" stroke-width="1"/><path d="M8 4.5 l1 2.1 2.3.3 -1.7 1.6 .4 2.3 -2-1.1 -2 1.1 .4-2.3 -1.7-1.6 2.3-.3z" fill="#ffd54a"/></svg>';
@@ -515,6 +517,13 @@ function computeTargets(v) {
   }
   return t;
 }
+function placeDice() {
+  const d = document.getElementById('statusdice'), tb = document.getElementById('topbar'); if (!d || !tb) return;
+  const cur = tb.querySelector('.pchip.cur') || tb.querySelector('.pchip');
+  if (!cur || innerHeight > innerWidth) { d.style.left = ''; return; }
+  const a = cur.getBoundingClientRect(), t = tb.getBoundingClientRect();
+  d.style.left = Math.max(2, a.left - t.left + 4) + 'px';
+}
 function statusText(v) {
   const me = S.me, cur = v.players[v.current];
   const mine = v.current === me;
@@ -671,12 +680,13 @@ function renderGame() {
   const playersHtml = v.players.map(q => {
     const off = S.role === 'host' && H.lobby && H.lobby.seats[q.id] && H.lobby.seats[q.id].type === 'remote' && !H.lobby.seats[q.id].connected;
     const turn = q.id === myTurnActor(v) && phase !== 'over';
-    const av = portrait(q.name, q.color, q.kind === 'bot', 34);
+    const av = portrait(q.name, q.color, q.kind === 'bot', 80);
     const pts = q.id === me ? q.vpTotal : q.vp;
-    return `<button class="pchip ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
+    return `<button class="pchip pp ${turn ? 'cur' : ''} ${q.id === me ? 'me' : ''}" data-act="playerInfo" data-p="${q.id}" style="--pc:${q.color}">
       <span class="av">${av}</span>
-      <span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}<span class="pst"><i title="Resource cards">${ICO_CARDS}${q.resCount}</i><i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Fortune cards">${ICO_FORT}${q.devCount || 0}</i></span></span>
-      <span class="vp">${pts} <small>pts</small></span>
+      <span class="pbody"><span class="pn">${esc(q.name)}${off ? ' <span class="off">⚠</span>' : ''}</span>
+        <span class="pgrid"><i title="Militia played">${ICO_SWORD}${q.knights || 0}</i><i title="Longest road">${ICO_ROAD}${q.longest || 0}</i><i title="Resource cards">${ICO_CARDS}${q.resCount}</i><i title="Fortune cards">${ICO_FORT}${q.devCount || 0}</i></span>
+        <span class="vp"><b>${pts}</b>${ICO_TROPHY}</span></span>
     </button>`;
   }).join('');
   const btn = (k, label) => `<button class="bb ${ui.mode === k ? 'on' : ''}" data-act="mode" data-m="${k}" ${can[k] || ui.mode === k ? '' : 'disabled'}><span class="bi">${pieceIcon(k, p.color, 30)}</span><span class="bl"><b>${label}</b><span class="cst">${costDock(k === 'road' && ui.pending && ui.pending.kind === 'road' ? edgeCost(v, ui.pending.id) : COST[k])}</span></span></button>`;
@@ -697,7 +707,7 @@ function renderGame() {
     $app.innerHTML = `<div class="game ref">
       <div class="boardwrap" id="boardwrap"><div id="zoomer"></div>
         <div id="confirm"></div><div id="banner"></div></div>
-      <div class="topbar" id="topbar"><div class="players" id="players"></div><div class="dice" id="statusdice"></div></div>
+      <div class="topbar" id="topbar"><div class="players" id="players"></div><div class="dice" id="statusdice"></div><div class="raidbox" id="raidbox"></div></div>
       <div class="topstrip" id="topstrip"></div>
       <div class="botleft" id="botleft"><button class="btn tiny alt menub" data-act="menu" aria-label="Menu">☰</button><button class="btn tiny alt menub helpb" data-act="rules" aria-label="How to Play">i</button></div>
       <div class="handcol resbar" id="handcol"></div>
@@ -714,7 +724,15 @@ function renderGame() {
     ? `<button class="bb ${ui.mode === 'sail' ? 'on' : ''}" data-act="sail"><span class="bi">${pieceIcon(hasArt('btn_sail') ? 'sail' : 'ship', p.color, 26)}</span><span class="bl"><b>Sail</b><span class="cst">move a ship</span></span></button>` : '';
   if (!ui.rolling) document.getElementById('statusdice').innerHTML = dice;
   const raidTxtUnused = v.options.wardens ? `<button class="info raid ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm">Raiders ${v.raid.pos}/${RAID_LEN} · ${raidStrength(v)} attack vs ${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)} guard</button>` : '';
-  document.getElementById('topstrip').innerHTML = `<span class="goal">GOAL: ${v.options.vpToWin} PTS</span><span class="txt"><b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}</span>${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
+  { // no separate status pill: action prompts and the goal ride on the log line
+    const quiet = ['Your Turn: Roll!', 'Build, Trade, or End Turn'].includes(st) || !(mine || ui.pending || (phase === 'extra' && v.extra.queue[0] === me) || phase === 'discard' || phase === 'gold' || phase === 'over');
+    ui.prompt = quiet ? '' : `<b>${st}</b>${sub ? ` <span class="sub">${sub}</span>` : ''}`;
+    ui.promptBtns = `${phase === 'over' ? `<button class="btn tiny gold" data-act="showResult">Results</button>` : ''}${v.offer ? `<button class="btn tiny gold" data-act="viewOffer">Offer</button>` : ''}`;
+    document.getElementById('topstrip').innerHTML = ''; }
+  { // reference template: dice sit under the active player's panel; raider counters under the panels on the left
+    const rb = document.getElementById('raidbox');
+    rb.innerHTML = v.options.wardens ? `<button class="rbx ${v.raid.pos >= RAID_LEN - 2 ? 'hot' : ''}" data-act="openRealm"><span class="rtrack">${Array.from({ length: RAID_LEN }, (_, i) => `<i class="${i < v.raid.pos ? 'on' : ''}"></i>`).join('')}<em>${hasArt('sea_raider') ? AIMG('sea_raider', 'rsimg') : '🏴‍☠️'}</em></span><span class="rrow"><b class="hx">${v.players.reduce((a, q) => a + defenseOf(v, q.id), 0)}</b>Rallied wardens</span><span class="rrow"><b class="hx r">${raidStrength(v)}</b>Raider strength</span></button>` : '';
+    placeDice(); }
   document.getElementById('handcol').innerHTML = RES.map(k => `<div class="rc ${p.res[k] ? '' : 'zero'}" data-r="${k}" style="--rc:${RES_INFO[k].color}" title="${RES_INFO[k].name}"><div class="ct">${p.res[k]}</div><div class="ic">${resIcon(k, 24)}</div><div class="nm">${RES_INFO[k].name}</div></div>`).join('')
     + (v.options.caravans ? `<div class="rc coin" data-act="openBazaar" style="--rc:#c9961f" title="Coins"><div class="ct">${p.coins}</div><div class="ic">${pieceIcon('coin', '#f4c542', 22)}</div><div class="nm">Coins</div></div>` : '')
     + (v.options.wardens && p.wares ? `<div class="rc wares" data-act="openRealm" title="Wares (spent on Halls)">${Object.entries(WARES).map(([k, w]) => `<span class="${p.wares[k] ? '' : 'z'}"><i>${w.icon}</i>${p.wares[k] || 0}</span>`).join('')}<div class="nm">Wares</div></div>` : '');
@@ -732,7 +750,7 @@ function renderGame() {
   const logOpen = localStorage.getItem('hx_logOpen') === '1';
   const logLines = v.log.filter(e => !e.quiet).slice(logOpen ? 0 : -1).map(e => `<div class="${e.kind || ''}">${logText(e.t)}</div>`).join('');
   const oldLines = document.querySelector('#logdock .lines.scroll'), atBottom = !oldLines || oldLines.scrollHeight - oldLines.scrollTop - oldLines.clientHeight < 24, keep = oldLines ? oldLines.scrollTop : 0;
-  document.getElementById('logdock').innerHTML = `<div class="logbox2 ${logOpen ? 'open' : ''}"><div class="lines ${logOpen ? 'scroll' : ''}" ${logOpen ? '' : 'data-act="logToggle"'}>${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
+  document.getElementById('logdock').innerHTML = `${ui.prompt || ui.promptBtns ? `<div class="lprompt">${ui.prompt}${ui.promptBtns}</div>` : ''}<div class="logbox2 ${logOpen ? 'open' : ''}"><span class="lgoal" title="Points to win">${ICO_TROPHY}${v.options.vpToWin}</span><div class="lines ${logOpen ? 'scroll' : ''}" ${logOpen ? '' : 'data-act="logToggle"'}>${logLines}</div><button class="logtog" data-act="logToggle">${logOpen ? '▼ Less' : '▲ Expand'}</button></div>`;
   const nl = document.querySelector('#logdock .lines.scroll'); if (nl) nl.scrollTop = atBottom ? nl.scrollHeight : keep;
   // after the app was in the background (or a big catch-up burst), skip the backlog of animations
   const quietCatchup = firstLoad || document.hidden || S.ui.resumedAt && Date.now() - S.ui.resumedAt < 1200 || newEntries.filter(e => e.kind === 'roll').length > 1;
@@ -1029,12 +1047,14 @@ function renderModal() {
   const fn = MODALS[m];
   if (!fn) { S.ui.modal = null; $modal.className = 'hidden'; return; }
   // keep transient modal inputs
-  $modal.innerHTML = `<div class="card">${fn(v)}</div>`;
+  $modal.innerHTML = `<div class="card m-${m}">${fn(v)}</div>`;
 }
 function stepper(k, val, max, act, extra = '') {
   return `<div class="stepper"><div class="ic">${resIcon(k, 20)}</div><div class="v">${val}</div>
     <div class="row"><button data-act="${act}" data-k="${k}" data-d="-1">−</button><button data-act="${act}" data-k="${k}" data-d="1" ${max !== null && val >= max ? 'disabled' : ''}>+</button></div>${extra}</div>`;
 }
+const TILE_OF = { timber: 'tile_forest', clay: 'tile_hills', wool: 'tile_pasture', grain: 'tile_fields', ore: 'tile_mountains' };
+const ICO_HIDE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20L20 4"/></svg>';
 const MODALS = {
   over(v) {
     const ranked = v.players.slice().sort((a, b) => (b.vpTotal ?? b.vp) - (a.vpTotal ?? a.vp));
@@ -1093,18 +1113,25 @@ const MODALS = {
     const md = S.ui.md;
     md.tab = md.tab || 'players';
     md.give = md.give || {}; md.get = md.get || {};
-    const tabs = `<div class="seg" style="margin-bottom:8px"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">With Players</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">With Bank / Harbor</button></div>`;
+    const tabs = `<div class="tptabs"><button class="${md.tab === 'players' ? 'on' : ''}" data-act="tradeTab" data-t="players">Player Trade</button><button class="${md.tab === 'bank' ? 'on' : ''}" data-act="tradeTab" data-t="bank">Bank Trade</button></div>`;
+    const card = (k, n, act, dim, extra = '') => `<button class="rcard ${dim ? 'dim' : ''}" style="--rc:${RES_INFO[k].color};--bg:url(${hasArt(TILE_OF[k]) ? new URL(artUrl(TILE_OF[k]), location.href).href : ''})" data-act="${act}" data-k="${k}" ${dim ? 'disabled' : ''} aria-label="${RES_INFO[k].name}"><span class="rn">${n}</span><span class="ri">${resIcon(k, 34)}</span><span class="rl">${RES_INFO[k].name}</span>${extra}</button>`;
+    const slot = (k, n, act) => `<button class="rslot ${n ? 'on' : ''}" data-act="${act}" data-k="${k}" ${n ? '' : 'tabindex="-1"'}>${n ? n + (act ? ' <i>✕</i>' : '') : ''}</button>`;
+    let rows, ok, okAct, title, hint;
     if (md.tab === 'bank') {
       const ratios = harborRatios(v, S.me);
-      return `${tabs}<div class="muted">Give</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bgive === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bgive" data-k="${k}" ${p.res[k] >= ratios[k] ? '' : 'disabled'}><span class="ic">${resIcon(k, 20)}</span>${ratios[k]}:1 (${p.res[k]})</button>`).join('')}</div>
-        <div class="muted" style="margin-top:6px">Get 1</div><div class="pickgrid">${RES.map(k => `<button class="pick ${md.bget === k ? 'on' : ''}" style="--rc:${RES_INFO[k].color}" data-act="bget" data-k="${k}" ${md.bgive === k || v.bank[k] < 1 ? 'disabled' : ''}><span class="ic">${resIcon(k, 20)}</span>${RES_INFO[k].name}</button>`).join('')}</div>
-        <div class="row" style="margin-top:10px"><button class="btn green" data-act="bankGo" ${md.bgive && md.bget && md.bgive !== md.bget && p.res[md.bgive] >= ratios[md.bgive] ? '' : 'disabled'}>Trade</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Done</button></div>`;
+      hint = 'Tap a card you have enough of to give, then tap the card you want.';
+      rows = `<div class="tprow"><span class="tplab">Give</span>${RES.map(k => `<div class="tpcol">${card(k, p.res[k], 'bgive', p.res[k] < ratios[k], `<span class="rr">${ratios[k]}:1</span>`)}${slot(k, md.bgive === k ? ratios[k] : 0, '')}</div>`).join('')}</div>
+        <div class="tprow"><span class="tplab">Get</span>${RES.map(k => `<div class="tpcol">${slot(k, md.bget === k ? 1 : 0, '')}${card(k, v.bank[k], 'bget', md.bgive === k || v.bank[k] < 1)}</div>`).join('')}</div>`;
+      ok = md.bgive && md.bget && md.bgive !== md.bget && p.res[md.bgive] >= ratios[md.bgive]; okAct = 'bankGo';
+    } else {
+      const g = sumRes(md.give), w = sumRes(md.get);
+      hint = g && w ? 'Offer goes to everyone. The first to accept trades with you.' : w ? 'Leave Give empty and they will name a price.' : g ? 'Leave Get empty and they will say what they would give.' : 'Top row: tap your cards to give. Bottom row: tap the cards you want.';
+      rows = `<div class="tprow"><span class="tplab">Give</span>${RES.map(k => `<div class="tpcol">${card(k, p.res[k], 'tgAdd', !p.res[k] || (md.give[k] || 0) >= p.res[k])}${slot(k, md.give[k] || 0, 'tgSub')}</div>`).join('')}</div>
+        <div class="tprow"><span class="tplab">Get</span>${RES.map(k => `<div class="tpcol">${slot(k, md.get[k] || 0, 'tkSub')}${card(k, md.get[k] || 0, 'tkAdd', (md.get[k] || 0) >= 9)}</div>`).join('')}</div>`;
+      ok = g || w; okAct = 'offerGo';
     }
-    const g = sumRes(md.give), w = sumRes(md.get);
-    const label = g && w ? 'Offer to Everyone' : w ? 'Ask what they want for it' : g ? 'Ask what they\'ll give' : 'Offer';
-    return `${tabs}<div class="muted">You give <i>(leave empty to let them name a price)</i></div><div class="stepgrid">${RES.map(k => stepper(k, md.give[k] || 0, p.res[k], 'giveStep', `<div class="have">have ${p.res[k]}</div>`)).join('')}</div>
-      <div class="muted" style="margin-top:6px">You want <i>(or leave empty)</i></div><div class="stepgrid">${RES.map(k => stepper(k, md.get[k] || 0, 9, 'getStep')).join('')}</div>
-      <div class="row" style="margin-top:10px"><button class="btn green" data-act="offerGo" ${g || w ? '' : 'disabled'}>${label}</button><span class="grow"></span><button class="btn alt small" data-act="closeModal">Close</button></div>`;
+    return `<div class="tpanel"><div class="tpmain">${tabs}<div class="tphint">${hint}</div>${rows}</div>
+      <div class="tprail"><button class="trb" data-act="closeModal" aria-label="Hide" title="Hide">${ICO_HIDE}</button><button class="trb x" data-act="tradeClear" aria-label="Clear" title="Clear">✕</button><button class="trb ok" data-act="${okAct}" ${ok ? '' : 'disabled'} aria-label="Confirm" title="${md.tab === 'bank' ? 'Trade' : 'Offer'}">✓</button></div></div>`;
   },
   gold(v) {
     const n = Math.min(v.goldPick[S.me], RES.reduce((s, k) => s + v.bank[k], 0));
@@ -1370,6 +1397,11 @@ const ACT = {
   confirmTrade: el => send({ type: 'confirmTrade', id: S.view.offer.id, with: +el.dataset.w }),
   cancelOffer: () => send({ type: 'cancelTrade' }),
   tradeTab: el => { S.ui.md.tab = el.dataset.t; renderModal(); },
+  tgAdd: el => { const md = S.ui.md, k = el.dataset.k; const have = S.view.players[S.me].res[k]; md.give[k] = Math.min(have, (md.give[k] || 0) + 1); md.get[k] = 0; sfx('card'); renderModal(); },
+  tgSub: el => { const md = S.ui.md, k = el.dataset.k; md.give[k] = Math.max(0, (md.give[k] || 0) - 1); renderModal(); },
+  tkAdd: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.min(9, (md.get[k] || 0) + 1); md.give[k] = 0; sfx('card'); renderModal(); },
+  tkSub: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.max(0, (md.get[k] || 0) - 1); renderModal(); },
+  tradeClear: () => { const md = S.ui.md; md.give = {}; md.get = {}; md.bgive = md.bget = null; renderModal(); },
   giveStep: el => { const md = S.ui.md, k = el.dataset.k; const have = S.view.players[S.me].res[k]; md.give[k] = Math.max(0, Math.min(have, (md.give[k] || 0) + +el.dataset.d)); if (md.give[k]) md.get[k] = 0; renderModal(); },
   getStep: el => { const md = S.ui.md, k = el.dataset.k; md.get[k] = Math.max(0, Math.min(9, (md.get[k] || 0) + +el.dataset.d)); if (md.get[k]) md.give[k] = 0; renderModal(); },
   offerGo: () => { const { give, get } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'offerTrade', give, get }); },
