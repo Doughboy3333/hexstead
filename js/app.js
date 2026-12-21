@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.2.3';
+const VERSION = '5.2.4';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -256,7 +256,15 @@ function scheduleBots() {
   const fast = S.settings.botSpeed === 'fast';
   let delay = H.state.phase === 'setup' ? (fast ? 300 : 1000) : (fast ? 350 : 1200);
   if (action && action.type === 'roll') delay += fast ? 100 : 400;
-  if (!action) { H.botTimer = setTimeout(scheduleBots, 1500); return; } // waiting on humans
+  if (!action) { // waiting on humans
+    // a computer's trade offer that people leave unanswered is withdrawn after a while, so the game never sits stuck
+    const o = H.state.offer, from = o && H.state.players[o.from];
+    if (o && from && from.kind === 'bot' && H.state.current === o.from) {
+      if (H.offerWait !== o.id) { H.offerWait = o.id; H.offerSince = Date.now(); }
+      else if (Date.now() - H.offerSince > 25000) { apply(H.state, o.from, { type: 'cancelTrade' }); H.offerWait = null; hostChanged(); return; }
+    }
+    H.botTimer = setTimeout(scheduleBots, 1500); return;
+  }
   const run = looked => {
     if (!H.state) return;
     const again = needsBotAction(H.state);

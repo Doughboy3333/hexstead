@@ -241,6 +241,10 @@ function decideSetup(state, pid) {
     return { type: 'placeVillage', vertex: scored[0].v };
   }
   const roads = legalRoads(state, pid, state.setup.lastVertex);
+  if (!roads.length && state.options.voyages) {
+    const ships = legalShips(state, pid).filter(e => state.board.edges[e].v.includes(state.setup.lastVertex));
+    if (ships.length) return { type: 'placeShip', edge: ships[0] };
+  }
   let best = roads[0], bs = -1;
   for (const e of roads) {
     const ed = state.board.edges[e];
@@ -360,7 +364,7 @@ function decideTurn(state, pid) {
     const o = state.offer;
     const g = goal(state, pid);
     const need = g ? missing(p.res, COST[g]) : {};
-    const yes = Object.entries(o.responses).filter(([, r]) => r && r.a === 'yes' && has(p.res, r.give));
+    const yes = Object.entries(o.responses).filter(([w, r]) => r && r.a === 'yes' && hasAll(state, p, r.give) && hasAll(state, state.players[+w], r.get));
     const good = yes.filter(([, r]) => sumRes(r.give) <= Math.max(sumRes(o.give), 1) + (tier === 1 ? 1 : 0) && RES.some(k => r.get[k] && (need[k] || tier === 1)));
     if (good.length) { good.sort((a, b) => sumRes(a[1].give) - sumRes(b[1].give)); return { type: 'confirmTrade', id: o.id, with: +good[0][0] }; }
     const eligible = state.players.filter(q => q.id !== pid && (!o.to || o.to.includes(q.id)));

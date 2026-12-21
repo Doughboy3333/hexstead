@@ -305,16 +305,18 @@ function touchesOwnRoad(state, pid, v) {
   return state.board.vertices[v].edges.some(e => state.roads[e] === pid || (state.ships && state.ships[e] === pid));
 }
 export function canVillage(state, pid, v, setup) {
-  if (!vertexFree(state, v)) return false;
+  if (!state.board.vertices[v] || !vertexFree(state, v)) return false;
   const hs = state.board.vertices[v].hexes;
   if (!hs.some(h => landHex(state, h))) return false;
   if (setup && state.options.voyages && !hs.some(h => state.board.hexes[h].island === 0)) return false;
+  // a starting building needs somewhere to put its road or ship
+  if (setup && !state.board.vertices[v].edges.some(e => !edgeUsed(state, e) && (state.board.edges[e].hexes.some(h => landHex(state, h)) || (state.options.voyages && state.board.edges[e].hexes.some(h => seaHex(state, h)) && !state.board.edges[e].hexes.includes(state.raider))))) return false;
   return setup || touchesOwnRoad(state, pid, v);
 }
 const edgeUsed = (state, e) => state.roads[e] !== undefined || (state.ships && state.ships[e] !== undefined);
 export function canShip(state, pid, e) {
-  if (!state.options.voyages || edgeUsed(state, e)) return false;
   const ed = state.board.edges[e];
+  if (!ed || !state.options.voyages || edgeUsed(state, e)) return false;
   if (!ed.hexes.some(h => seaHex(state, h))) return false;
   if (ed.hexes.includes(state.raider)) return false;
   return ed.v.some(v => {
@@ -349,8 +351,8 @@ export function legalShips(state, pid) {
   return state.board.edges.map(e => e.id).filter(e => canShip(state, pid, e));
 }
 export function canRoad(state, pid, e, fromVertex) {
-  if (edgeUsed(state, e)) return false;
   const ed = state.board.edges[e];
+  if (!ed || edgeUsed(state, e)) return false;
   if (!ed.hexes.some(h => landHex(state, h))) return false;
   if (fromVertex !== undefined && fromVertex !== null) return ed.v.includes(fromVertex);
   return ed.v.some(v => {
@@ -737,7 +739,7 @@ function tkAttack(state) {
     const hit = owners.filter(q => def[q.id] === low);
     for (const q of hit) {
       const spot = Object.entries(state.buildings).filter(([, b]) => b.owner === q.id && b.type === 'town' && !b.metro).sort(([, a], [, b]) => (a.wall ? 1 : 0) - (b.wall ? 1 : 0))[0];
-      const b = spot[1]; b.type = 'village'; delete b.wall; q.townsLeft++; q.villagesLeft = Math.max(0, q.villagesLeft - 1);
+      const b = spot[1]; b.type = 'village'; delete b.wall; q.townsLeft++; if (q.villagesLeft > 0) q.villagesLeft--; else q.villageDebt = (q.villageDebt || 0) + 1; // no village piece free: the next one freed pays it back
       log(state, `🔥 The raiders sack one of ${q.name}'s towns. It falls back to a village.`, { kind: 'raidland', pid: q.id, v: +spot[0] });
     }
     msg = `Raiders (${str}) overrun the knights (${total})!${hit.length ? ' ' + hit.map(q => q.name).join(' and ') + (hit.length === 1 ? ' loses a town.' : ' each lose a town.') : ' No town can be taken.'}`;
@@ -782,8 +784,17 @@ export function apply(state, pid, a) {
   if (state.phase === 'over') return err('Game is over');
   const fn = ACTIONS[a.type];
   if (!fn) return err('Unknown action');
+  // board ids arrive from other phones as JSON: "12" means 12, and nothing else that looks like an id slips through
+  a = { ...a };
+  for (const k of ['at', 'hex', 'vertex', 'edge', 'from', 'to', 'target', 'id', 'with']) {
+    if (typeof a[k] === 'string' && /^\d+$/.test(a[k])) a[k] = +a[k];
+    else if (typeof a[k] === 'number' && !Number.isInteger(a[k])) return err('Bad move');
+  }
   const before = state.seq;
-  const r = fn(state, pid, a);
+  let r;
+  // safety net: a malformed move must never crash the game loop
+  try { r = fn(state, pid, a); } catch (e) { if (typeof console !== 'undefined') console.error('action failed', a && a.type, e); return err('That move didn\'t work'); }
+  if (!r) return err('That move didn\'t work');
   if (r.ok) { state.seq = before + 1; checkWin(state); }
   return r;
 }
@@ -998,7 +1009,7 @@ const ACTIONS = {
   placeShip(state, pid, { edge }) {
     if (state.phase === 'roadwork') return buildShip(state, pid, edge, true);
     if (state.phase === 'setup' && isTurn(state, pid) && state.setup.step === 'road' && state.options.voyages) {
-      if (!state.board.edges[edge].v.includes(state.setup.lastVertex) || !canShip(state, pid, edge)) return err('The ship must touch your new building');
+      if (!state.board.edges[edge] || !state.board.edges[edge].v.includes(state.setup.lastVertex) || !canShip(state, pid, edge)) return err('The ship must touch your new building');
       const p = state.players[pid];
       state.ships[edge] = pid; p.shipsLeft--; (state.shipBuilt || (state.shipBuilt = {}))[edge] = 0;
       log(state, `${p.name} launches a ship.`, { kind: 'build', pid, e: edge, ship: true, quiet: true });
@@ -1231,7 +1242,7 @@ const ACTIONS = {
       const b = state.buildings[at];
       if (!b || b.owner !== pid || b.type !== 'village') return err('Upgrade one of your villages');
       payRes(state, p, tc); if (tc !== COST.town) p.herbal = null;
-      b.type = 'town'; p.townsLeft--; p.villagesLeft++;
+      b.type = 'town'; p.townsLeft--; if (p.villageDebt > 0) p.villageDebt--; else p.villagesLeft++;
       log(state, `${p.name} upgrades to a town.`, { kind: 'build', pid, v: at });
       if (state.rivers.length && state.board.vertices[at].edges.some(e => state.rivers.includes(e))) coin(state, p, 1, 'for a riverside town');
       return ok();
@@ -1292,7 +1303,9 @@ const ACTIONS = {
     if (what === 'warden') {
       if (!state.options.wardens) return err('Not in this game');
       if (!p.wardensLeft) return err('No knights left');
-      const rank = isTK(state) && p.freeKnight ? p.freeKnight : 1;
+      let rank = isTK(state) && p.freeKnight ? p.freeKnight : 1;
+      // a free knight comes in at the best rank you still have room for
+      while (isTK(state) && rank > 1 && knightCount(state, pid, rank) >= 2) rank--;
       if (isTK(state) && knightCount(state, pid, rank) >= 2) return err(`You already have 2 ${KNIGHT_NAMES[rank].toLowerCase()}s`);
       const kc = costOf(state, pid, 'warden');
       if (!hasRes(p.res, kc)) return err('Not enough resources');
@@ -1300,7 +1313,7 @@ const ACTIONS = {
       payRes(state, p, kc); p.freeKnight = 0;
       state.wardens[at] = { owner: pid, rank, active: false, used: null, promoted: state.turn };
       p.wardensLeft--;
-      log(state, `${p.name} recruits a warden.`, { kind: 'build', pid, v: at, warden: true });
+      log(state, isTK(state) ? `${p.name} recruits a ${KNIGHT_NAMES[rank].toLowerCase()}.` : `${p.name} recruits a warden.`, { kind: 'build', pid, v: at, warden: true });
       updateLongestRoad(state);
       return ok();
     }
@@ -1427,6 +1440,7 @@ const ACTIONS = {
     if (!sumAll(state, give) && !sumAll(state, get)) return err('Pick what to give or get');
     if (tradeKeys(state).some(k => (give[k] || 0) < 0 || (get[k] || 0) < 0)) return err('Bad trade');
     if (!hasAll(state, p, give)) return err('You don\'t have those');
+    { const cg = cleanAll(state, give), ct = cleanAll(state, get); if (tradeKeys(state).some(k => cg[k] && ct[k])) return err('Can\'t trade a card for itself'); if (!sumAll(state, cg) && !sumAll(state, ct)) return err('Pick what to give or get'); }
     state.offer = { id: ++state.offerSeq, from: pid, give: cleanAll(state, give), get: cleanAll(state, get), to: Array.isArray(to) && to.length ? to : null, responses: {}, at: Date.now() };
     log(state, `${p.name} offers ${fmtAll(state, give)} for ${fmtAll(state, get)}.`, { kind: 'offer' });
     return ok();
