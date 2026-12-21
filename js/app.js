@@ -13,7 +13,7 @@ import { renderBoard, hexCenterOnScreen, resIcon, pieceIcon, portrait, wardenSha
 import { sfx, FX, rollDice, fly, floatText, floatAt, resumeAudio } from './fx.js';
 import { HostNet, ClientNet, newCode } from './net.js';
 
-const VERSION = '5.2.2';
+const VERSION = '5.2.3';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal');
 const $toasts = document.getElementById('toasts');
@@ -225,7 +225,8 @@ function hostChanged() {
   saveSession();
   hostBroadcast();
   refreshHostView();
-  render();
+  // a drawing bug must never stop the game: keep the computer players moving whatever happens on screen
+  try { render(); } catch (e) { console.error('render failed', e); }
   scheduleBots();
 }
 function refreshHostView() { S.view = viewFor(H.state, S.me); }
@@ -556,8 +557,7 @@ function placeDice() {
   if (!cur || innerHeight > innerWidth) { d.style.left = ''; return; }
   const a = cur.getBoundingClientRect(), t = tb.getBoundingClientRect();
   let left = Math.max(2, a.left - t.left + 4);
-  const sp = document.querySelector('#supply .sptray');
-  if (sp) { const r = sp.getBoundingClientRect(), dw = d.getBoundingClientRect().width || 110; if (left + dw > r.left - t.left - 6) left = Math.max(2, r.left - t.left - 6 - dw); }
+  const dw = d.getBoundingClientRect().width || 110; left = Math.min(left, t.width - dw - 2);
   d.style.left = left + 'px';
 }
 function statusText(v) {
@@ -573,7 +573,7 @@ function statusText(v) {
     case 'bandit': return mine ? [v.options.voyages ? 'Move the Bandit or Raider' : 'Move the Bandit', 'Tap a glowing tile.'] : [`${esc(cur.name)} moves the bandit…`, ''];
     case 'pick': return v.pick && v.pick.pid === me ? [v.pick.kind === 'hand' ? 'Choose Cards to Take' : v.pick.card === 'trader' ? 'Place the Trader' : v.pick.card === 'envoy' ? 'Pick an Open Road' : v.pick.card === 'scheme' ? 'Pick a Rival Knight' : v.pick.first === null ? 'Pick a Token to Move' : 'Pick the Token to Swap With', 'Tap a glowing spot.'] : [`${esc(cur.name)} is choosing…`, ''];
     case 'roadwork': return mine ? [`Place ${v.roadBuilding} Free ${v.options.voyages ? 'Road/Ship' : 'Road'}${v.roadBuilding > 1 ? 's' : ''}`, ''] : [`${esc(cur.name)} is building…`, ''];
-    case 'main': return mine && S.ui.mode === 'kmove' ? ['Move Your Knight', 'Tap a glowing corner on your roads.'] : mine && v.players[me].freeKnight && isTK(v) ? ['Place Your Free Knight', 'Open Knights & Towns to place it.'] : mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
+    case 'main': return mine && S.ui.mode === 'kmove' ? ['Move Your Knight', 'Tap a glowing corner on your roads.'] : mine && v.players[me].freeKnight && isTK(v) ? ['Place Your Free Knight', 'Open Knights & Towns to place it.'] : mine ? (S.ui.mode === 'sail' ? (S.ui.sailFrom == null ? ['Set Sail', 'Tap a ship at the loose end of a line.'] : ['Set Sail', 'Tap where the ship should go.']) : S.ui.mode === 'ship' ? ['Launch a Ship', 'Ships start at your village or town, or extend one of your ships (not from a road end), and never beside the sea raider.'] : S.ui.mode ? [`Tap Where to Build`, 'Tap the button again to cancel.'] : ['Build, Trade, or End Turn', '']) : [`${esc(cur.name)}'s turn`, v.offer ? 'Trading…' : ''];
     case 'extra': return v.extra.queue[0] === me ? ['Extra Build Phase', 'Build now, or pass.'] : [`${pname(v.extra.queue[0])} may build…`, 'Extra build phase'];
     case 'over': return [`${esc(v.players[v.winner].name)} wins!`, ''];
   }
@@ -660,8 +660,9 @@ function playEvents(v, entries) {
       const from = chipOf(e.from), to = chipOf(e.to);
       if (from && to) { const fr = from.getBoundingClientRect(); fly({ x: fr.left + fr.width / 2, y: fr.top + fr.height / 2 }, to, '<span>🂠</span>'); }
       if (e.secret) {
-        if (e.to === me) toast(`You took 1 ${RES_INFO[e.secret].icon} ${RES_INFO[e.secret].name} from ${pname(e.from)}`);
-        if (e.from === me) toast(`${pname(e.to)} took your ${RES_INFO[e.secret].icon} ${RES_INFO[e.secret].name}`, true);
+        const ci = RES_INFO[e.secret] || WARES[e.secret] || (PROG[e.secret] && { icon: '📜', name: PROG[e.secret].name }) || { icon: '🂠', name: 'card' };
+        if (e.to === me) toast(`You took 1 ${ci.icon} ${ci.name} from ${pname(e.from)}`);
+        if (e.from === me) toast(`${pname(e.to)} took your ${ci.icon} ${ci.name}`, true);
       }
     } else if (e.kind === 'bandit') { if (e.hex !== undefined) fresh.h.add(e.hex); sfx('steal'); }
     else if (e.kind === 'trade') { sfx('trade'); if (e.from !== me && e.to !== me) toast(e.t); else if (e.to === me) toast(e.t); }
@@ -1164,6 +1165,7 @@ function renderModal() {
   const forced = forcedModal(v);
   let m = forced && !['steal', 'menu', 'rules', 'log', 'xinfo'].includes(S.ui.modal) ? forced : S.ui.modal;
   if (m === 'viewOffer') m = v && v.offer ? (v.offer.from === S.me ? 'myOffer' : 'viewOffer') : null;
+  if (m === 'steal' && !(v && v.phase === 'bandit' && v.current === S.me)) { S.ui.modal = null; S.ui.md = {}; m = forced; }
   if (!m) { $modal.className = 'hidden'; $modal.innerHTML = ''; return; }
   $modal.className = '';
   const fn = MODALS[m];
@@ -1624,7 +1626,7 @@ const ACT = {
   zoomReset: () => { S.ui.zoom = { k: 1, x: 0, y: 0 }; applyZoom(); },
   discStep: el => { const k = el.dataset.k, d = +el.dataset.d, sel = S.ui.md.discard; const pp = S.view.players[S.me]; const have = RES.includes(k) ? pp.res[k] : (pp.wares[k] || 0); sel[k] = sel[k] || 0; sel[k] = Math.max(0, Math.min(have, sel[k] + d)); renderModal(); },
   discardGo: () => { const res = S.ui.md.discard; S.ui.md = {}; send({ type: 'discard', res }); },
-  stealGo: el => { const { hex } = S.ui.md; S.ui.modal = null; S.ui.md = {}; send({ type: 'moveBandit', hex, target: +el.dataset.t }); },
+  stealGo: el => { const { hex } = S.ui.md; if (hex === undefined) return; S.ui.modal = null; S.ui.md = {}; renderModal(); send({ type: 'moveBandit', hex, target: +el.dataset.t }); },
   respond: el => { S.ui.counter = null; send({ type: 'respondTrade', id: S.view.offer.id, accept: el.dataset.a === '1' }); },
   confirmTrade: el => send({ type: 'confirmTrade', id: S.view.offer.id, with: +el.dataset.w }),
   cancelOffer: () => send({ type: 'cancelTrade' }),
@@ -1714,4 +1716,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   } catch (e) { console.error(e); clearSession(); }
   render();
 })();
-window.__hx = { S, H, C, apply, send, renderGame, refresh: () => { refreshHostView(); renderGame(); } };
+window.__hx = { S, H, C, apply, send, renderGame, bots: () => scheduleBots(), refresh: () => { refreshHostView(); renderGame(); } };
